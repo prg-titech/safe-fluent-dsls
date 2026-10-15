@@ -7,13 +7,11 @@ use tower::Layer;
 use tower_lsp_server::ls_types::notification::Notification;
 
 use crate::{
-    bridge::router::{DefaultingRouter, Router},
-    layer::{
+    bridge::{error::ExitedError, router::{DefaultingRouter, Router}}, layer::{
         client::LanguageClient,
         log::{LogLayer, LogService},
         server::LsServer,
     },
-    transport::error::ExitedError,
 };
 
 pub struct JdtlsClient<S> {

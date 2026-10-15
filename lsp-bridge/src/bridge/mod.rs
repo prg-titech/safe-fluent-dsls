@@ -1,37 +1,91 @@
-pub mod core;
+pub mod error;
 pub mod java_json;
 pub mod router;
 
-use futures::{SinkExt, channel::mpsc, future::BoxFuture};
-use lazy_static::lazy_static;
+use dashmap::{DashMap, Entry};
+use futures::{
+    Sink, SinkExt,
+    channel::{
+        mpsc::{self},
+        oneshot,
+    },
+    future::BoxFuture,
+};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, VecDeque},
+    pin::Pin,
     sync::Arc,
+    task::{Context, Poll},
 };
 use tower::Service;
 use tower_lsp_server::{
     Loopback,
-    jsonrpc::{Request, Response},
+    jsonrpc::{Id, Request, Response},
 };
 
 use crate::{
+    bridge::error::{ExitedError, SendError},
     layer::server::LsServer,
-    transport::{Pending, error::ExitedError},
 };
 
-lazy_static! {
-    static ref METHODS: HashSet<&'static str> = {
-        [
-            "initialize",
-            "initialized",
-            "shutdown",
-            "textDocument/didOpen",
-            "textDocument/didChange",
-            "textDocument/didClose",
-        ]
-        .into_iter()
-        .collect()
-    };
+#[derive(Debug, Clone, Default)]
+pub struct Pending {
+    pending: Arc<DashMap<Id, VecDeque<oneshot::Sender<Response>>>>,
+}
+
+impl Pending {
+    pub fn insert(&self, id: Id) -> Option<oneshot::Receiver<Response>> {
+        if id == Id::Null {
+            return None;
+        }
+
+        let (response_tx, response_rx) = oneshot::channel();
+        match self.pending.entry(id) {
+            Entry::Occupied(mut o) => o.get_mut().push_back(response_tx),
+            Entry::Vacant(v) => {
+                v.insert(vec![response_tx].into());
+            }
+        };
+        Some(response_rx)
+    }
+}
+
+impl Sink<Response> for Pending {
+    type Error = SendError;
+
+    fn poll_ready(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn start_send(self: std::pin::Pin<&mut Self>, item: Response) -> Result<(), Self::Error> {
+        if let Entry::Occupied(mut o) = self.pending.entry(item.id().clone()) {
+            o.get_mut()
+                .pop_front()
+                .unwrap()
+                .send(item)
+                .map_err(|_| SendError::Disconnected)?;
+            if o.get().is_empty() {
+                o.remove();
+            }
+            Ok(())
+        } else {
+            Err(SendError::UnknownId(item.id().clone()))
+        }
+    }
+
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_close(
+        self: std::pin::Pin<&mut Self>,
+        _cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
 }
 
 pub fn create_bridge(

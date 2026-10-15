@@ -8,9 +8,9 @@ use serde_json::json;
 use tower::Service;
 use tower_lsp_server::jsonrpc::{Id, Request, Response};
 
-use crate::transport::error::ExitedError;
+use crate::bridge::error::ExitedError;
 
-mod bridge;
+
 pub mod log;
 
 #[derive(Default, Clone)]

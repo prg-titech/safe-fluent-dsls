@@ -6,6 +6,7 @@ use std::fs::File;
 use std::path::PathBuf;
 use std::str::FromStr;
 
+#[allow(dead_code)]
 pub fn configure_logger(ctx: Context) {
     let raw_output: String = String::from_utf8(
         escargot::Cargo::new()

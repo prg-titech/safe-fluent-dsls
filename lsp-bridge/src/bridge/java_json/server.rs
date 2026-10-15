@@ -18,11 +18,11 @@ use tower_lsp_server::ls_types::request::{Initialize, Request as LsRequest, Shut
 use tower_lsp_server::ls_types::{InitializeParams, InitializeResult, Uri};
 use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 
+use crate::bridge::error::ExitedError;
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
 use crate::bridge::router::{DefaultingRouter, Router};
 use crate::layer::log::{LogLayer, LogService};
 use crate::layer::server::LsServer;
-use crate::transport::error::ExitedError;
 
 pub enum JavaJsonServerState<L> {
     Starting([L; 2]),

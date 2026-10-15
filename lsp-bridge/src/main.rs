@@ -13,10 +13,8 @@ use tower::Layer;
 use tower_lsp_server::Server;
 
 pub mod bridge;
-mod codec;
 pub mod layer;
 pub mod service;
-pub mod transport;
 
 #[cfg(test)]
 mod test;
