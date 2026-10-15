@@ -5,9 +5,11 @@ use crate::{
         create_bridge,
         java_json::{java_client::JdtlsClient, server::JdtlsJsonServer},
     },
+    layer::log::LogLayer,
 };
 use log::{LevelFilter, info};
 use simplelog::{ConfigBuilder, WriteLogger};
+use tower::Layer;
 use tower_lsp_server::Server;
 
 pub mod bridge;
@@ -42,8 +44,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let jdtls_socket = socket.server_socket("jdtls").unwrap();
     let jsonls = bridge.server("jsonls").unwrap();
     let jsonls_socket = socket.server_socket("jsonls").unwrap();
-    let bridge =
-        JdtlsJsonServer::new(client, jdtls, jsonls, jdtls_socket, jsonls_socket).into_router();
+    let bridge = LogLayer::new("client", "bridge", false).layer(
+        JdtlsJsonServer::new(client, jdtls, jsonls, jdtls_socket, jsonls_socket)
+            .with_log()
+            .into_router(),
+    );
     info!("Bridge constructed");
 
     let stdin = tokio::io::stdin();

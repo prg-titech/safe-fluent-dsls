@@ -6,14 +6,14 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{io, mem};
 
-use futures::Sink;
 use futures::join;
+use futures::{FutureExt, Sink};
 use log::info;
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
-use tower::Service;
 use tower::layer::util::Identity;
+use tower::{Layer, Service};
 use tower_lsp_server::jsonrpc::{Request, Response};
 use tower_lsp_server::ls_types::request::{Initialize, Request as LsRequest, Shutdown};
 use tower_lsp_server::ls_types::{InitializeParams, InitializeResult, Uri};
@@ -22,6 +22,8 @@ use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 use crate::bridge::error::ExitedError;
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
 use crate::bridge::router::{DefaultingRouter, Router};
+use crate::layer::layerable::Layerable;
+use crate::layer::log::{LogLayer, LogService};
 use crate::layer::server::LsServer;
 
 pub enum JavaJsonServerState<L> {
@@ -63,6 +65,7 @@ pub struct JavaJsonServerInner<S, L> {
     jdtls: LsServer<S>,
     jsonls: LsServer<S>,
     state: RwLock<JavaJsonServerState<L>>,
+    log_enabled: bool,
 }
 
 #[derive(Clone)]
@@ -87,6 +90,29 @@ where
                 jdtls,
                 jsonls,
                 state: RwLock::new(JavaJsonServerState::Starting([jdtls_socket, jsonls_socket])),
+                log_enabled: false,
+            }),
+        }
+    }
+
+    pub fn with_log(self) -> JdtlsJsonServer<LogService<S>, L> {
+        let JavaJsonServerInner {
+            client,
+            jdtls,
+            jsonls,
+            state,
+            log_enabled: _,
+        } = Arc::into_inner(self.inner).unwrap();
+        let client = client.layer(LogLayer::new("client", "bridge", true));
+        let jdtls = jdtls.layer(LogLayer::new("bridge", "jdtls", false));
+        let jsonls = jsonls.layer(LogLayer::new("bridge", "jsonls", false));
+        JdtlsJsonServer {
+            inner: Arc::new(JavaJsonServerInner {
+                client,
+                jdtls,
+                jsonls,
+                state,
+                log_enabled: true,
             }),
         }
     }
@@ -166,7 +192,14 @@ where
         };
 
         let server = Server::new(input, output, jdtls_socket);
-        let serve_jdtls_client = server.serve(self.inner.client.clone().into_router());
+        let service = self.inner.client.clone().into_router();
+        let serve_jdtls_client = if self.inner.log_enabled {
+            server
+                .serve(LogLayer::new("bridge", "jdtls", true).layer(service))
+                .boxed()
+        } else {
+            server.serve(service).boxed()
+        };
         tokio::spawn(async move { join!(forward_diagnostics_to_log, serve_jdtls_client) });
 
         Ok(child)
@@ -191,7 +224,14 @@ where
         let input = child.stdout.take().unwrap();
         let output = child.stdin.take().unwrap();
         let server = Server::new(input, output, jsonls_socket);
-        let serve_jsonls = server.serve(self.inner.client.client());
+        let service = self.inner.client.client();
+        let serve_jsonls = if self.inner.log_enabled {
+            server
+                .serve(LogLayer::new("bridge", "jsonls", true).layer(service))
+                .boxed()
+        } else {
+            server.serve(service).boxed()
+        };
 
         tokio::spawn(serve_jsonls);
 

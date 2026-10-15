@@ -5,6 +5,8 @@ use futures::{FutureExt, future::BoxFuture};
 use tower::{Layer, Service};
 use tower_lsp_server::jsonrpc::{Id, Request, Response};
 
+use crate::layer::layerable::Layerable;
+
 pub fn map_id(prefix: &'static str) -> MapIdLayer {
     MapIdLayer { prefix }
 }
@@ -106,6 +108,24 @@ where
             .call(request)
             .map(|r| r.map(|response| response.map(|r| Self::map_response(original_ids, r))))
             .boxed()
+    }
+}
+
+impl<S, L: Layer<S>> Layerable<S, L> for MapIdService<S> {
+    type Layered = MapIdService<L::Service>;
+
+    fn layer(self, layer: L) -> Self::Layered {
+        let Self {
+            prefix,
+            original_ids,
+            inner,
+        } = self;
+        let inner = layer.layer(inner);
+        MapIdService {
+            prefix,
+            original_ids,
+            inner: inner,
+        }
     }
 }
 

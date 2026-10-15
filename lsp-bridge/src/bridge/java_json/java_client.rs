@@ -3,7 +3,7 @@ use std::sync::Arc;
 use log::{error, info};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
-use tower::layer::util::Identity;
+use tower::{Layer, layer::util::Identity};
 use tower_lsp_server::ls_types::notification::Notification;
 
 use crate::{
@@ -11,7 +11,7 @@ use crate::{
         error::ExitedError,
         router::{DefaultingRouter, Router},
     },
-    layer::{client::LanguageClient, server::LsServer},
+    layer::{client::LanguageClient, layerable::Layerable, server::LsServer},
 };
 
 pub struct JdtlsClient<S> {
@@ -80,6 +80,19 @@ impl<S> JdtlsClient<S> {
 }
 
 impl<S> LanguageClient for JdtlsClient<S> where S: Send + Sync + 'static {}
+
+impl<S, L: Layer<S>> Layerable<S, L> for JdtlsClient<S> {
+    type Layered = JdtlsClient<L::Service>;
+
+    fn layer(self, layer: L) -> Self::Layered {
+        let Self { client, status } = self;
+        let client = client.layer(layer);
+        JdtlsClient {
+            client: client,
+            status,
+        }
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LanguageStatus {

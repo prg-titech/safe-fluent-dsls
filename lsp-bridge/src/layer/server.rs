@@ -2,7 +2,10 @@ use futures::TryFutureExt;
 use log::error;
 use serde::Serialize;
 use serde_json::json;
-use std::{fmt::Display, task::{Context, Poll}};
+use std::{
+    fmt::Display,
+    task::{Context, Poll},
+};
 use tower::{Layer, Service, ServiceExt};
 use tower_lsp_server::{
     LanguageServer,
@@ -11,7 +14,10 @@ use tower_lsp_server::{
 };
 
 use crate::layer::{
-    UniqueIdIter, client::{LanguageClient, LanguageHandle}, id_map::{MapIdLayer, MapIdService, map_id},
+    UniqueIdIter,
+    client::{LanguageClient, LanguageHandle},
+    id_map::{MapIdLayer, MapIdService, map_id},
+    layerable::Layerable,
 };
 
 #[derive(Clone)]
@@ -55,6 +61,19 @@ impl<S> LsServer<S> {
         Self {
             inner: map_id(prefix).layer(inner),
             id_iter: UniqueIdIter::new(),
+        }
+    }
+}
+
+impl<S, L: Layer<S>> Layerable<S, L> for LsServer<S> {
+    type Layered = LsServer<L::Service>;
+
+    fn layer(self, layer: L) -> Self::Layered {
+        let Self { inner, id_iter } = self;
+        let inner = inner.layer(layer);
+        LsServer {
+            inner: inner,
+            id_iter,
         }
     }
 }
