@@ -3,15 +3,15 @@ use std::sync::Arc;
 use log::{error, info};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
-use tower::Layer;
+use tower::layer::util::Identity;
 use tower_lsp_server::ls_types::notification::Notification;
 
 use crate::{
-    bridge::{error::ExitedError, router::{DefaultingRouter, Router}}, layer::{
-        client::LanguageClient,
-        log::{LogLayer, LogService},
-        server::LsServer,
+    bridge::{
+        error::ExitedError,
+        router::{DefaultingRouter, Router},
     },
+    layer::{client::LanguageClient, server::LsServer},
 };
 
 pub struct JdtlsClient<S> {
@@ -43,17 +43,13 @@ impl<S> JdtlsClient<S> {
         self.client.clone()
     }
 
-    pub fn into_router(self) -> DefaultingRouter<Self, LogService<LsServer<S>>, ExitedError>
+    pub fn into_router(self) -> DefaultingRouter<Self, LsServer<S>, ExitedError>
     where
         S: Clone + Send + Sync + 'static,
     {
-        let client = LogLayer::new("client", "jdtls", true).layer(self.client.clone());
+        let client = self.client.clone();
         let mut result = Router::new(self);
-        result.method(
-            LanguageStatus::METHOD,
-            Self::status,
-            LogLayer::new("bridge", "jdtls", true),
-        );
+        result.method(LanguageStatus::METHOD, Self::status, Identity::new());
         DefaultingRouter::new(result, client)
     }
 

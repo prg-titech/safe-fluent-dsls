@@ -12,7 +12,8 @@ use log::info;
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
-use tower::{Layer, Service};
+use tower::Service;
+use tower::layer::util::Identity;
 use tower_lsp_server::jsonrpc::{Request, Response};
 use tower_lsp_server::ls_types::request::{Initialize, Request as LsRequest, Shutdown};
 use tower_lsp_server::ls_types::{InitializeParams, InitializeResult, Uri};
@@ -21,7 +22,6 @@ use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 use crate::bridge::error::ExitedError;
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
 use crate::bridge::router::{DefaultingRouter, Router};
-use crate::layer::log::{LogLayer, LogService};
 use crate::layer::server::LsServer;
 
 pub enum JavaJsonServerState<L> {
@@ -91,7 +91,7 @@ where
         }
     }
 
-    pub fn into_router(self) -> DefaultingRouter<Self, LogService<LsServer<S>>, ExitedError>
+    pub fn into_router(self) -> DefaultingRouter<Self, LsServer<S>, ExitedError>
     where
         S: Service<Request, Response = Option<Response>> + Send + Sync + Clone + 'static,
         S::Error: Into<Box<dyn std::error::Error + Send + Sync>>
@@ -105,9 +105,9 @@ where
         L::RequestStream: Send,
         <L::ResponseSink as Sink<Response>>::Error: Error,
     {
-        let default = LogLayer::new("client", "jdtls", false).layer(self.inner.jdtls.clone());
+        let default = self.inner.jdtls.clone();
         let mut router = Router::new(self);
-        let default_layer = LogLayer::new("client", "bridge", false);
+        let default_layer = Identity::new();
         router
             .method(Initialize::METHOD, Self::initialize, default_layer.clone())
             .method(Shutdown::METHOD, Self::shutdown, default_layer);
@@ -166,9 +166,7 @@ where
         };
 
         let server = Server::new(input, output, jdtls_socket);
-        let serve_jdtls_client = server.serve(
-            LogLayer::new("bridge", "jdtls", true).layer(self.inner.client.clone().into_router()),
-        );
+        let serve_jdtls_client = server.serve(self.inner.client.clone().into_router());
         tokio::spawn(async move { join!(forward_diagnostics_to_log, serve_jdtls_client) });
 
         Ok(child)
@@ -193,8 +191,7 @@ where
         let input = child.stdout.take().unwrap();
         let output = child.stdin.take().unwrap();
         let server = Server::new(input, output, jsonls_socket);
-        let serve_jsonls =
-            server.serve(LogLayer::new("client", "jsonls", true).layer(self.inner.client.client()));
+        let serve_jsonls = server.serve(self.inner.client.client());
 
         tokio::spawn(serve_jsonls);
 
