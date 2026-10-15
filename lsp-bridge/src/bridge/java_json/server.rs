@@ -12,7 +12,6 @@ use log::info;
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
-use tower::layer::util::Identity;
 use tower::{Layer, Service};
 use tower_lsp_server::jsonrpc::{Request, Response};
 use tower_lsp_server::ls_types::request::{Initialize, Request as LsRequest, Shutdown};
@@ -21,81 +20,78 @@ use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
 use crate::bridge::router::{DefaultingRouter, Router};
-use crate::bridge::{Bridge, BridgeSocket};
-use crate::layer::log::LogLayer;
+use crate::layer::log::{LogLayer, LogService};
 use crate::layer::server::LsServer;
 use crate::transport::error::ExitedError;
 
-pub enum JdtlsJsonServerInner<S, L> {
-    Created(Bridge<S>, BridgeSocket<L>),
-    Initialized(Bridge<S>, JdtlsClient<S>, [Child; 2]),
+pub enum JavaJsonServerState<L> {
+    Starting([L; 2]),
+    Initialized([Child; 2]),
     Shutdown,
 }
 
-impl<S, L> Default for JdtlsJsonServerInner<S, L> {
+impl<L> Default for JavaJsonServerState<L> {
     fn default() -> Self {
         Self::Shutdown
     }
 }
 
-impl<S, L> JdtlsJsonServerInner<S, L> {
-    fn map<F>(&mut self, fun: F)
+impl<L> JavaJsonServerState<L> {
+    fn initialize<F>(&mut self, map: F)
     where
-        F: FnOnce(Self) -> Self,
+        F: FnOnce([L; 2]) -> [Child; 2],
     {
-        let value = mem::take(self);
-        *self = fun(value)
-    }
-
-    fn socket(&mut self) -> &mut BridgeSocket<L> {
-        match self {
-            Self::Created(_, socket) => socket,
-            _ => panic!("Socket is not available! Aborting..."),
+        if let Self::Starting(sockets) = mem::take(self) {
+            let result = map(sockets);
+            *self = Self::Initialized(result);
+        } else {
+            panic!("Java-Json server was already initialized");
         }
     }
 
-    fn bridge(&self) -> Bridge<S> {
-        match self {
-            Self::Created(bridge, _) => bridge.clone(),
-            Self::Initialized(bridge, _, _) => bridge.clone(),
-            _ => panic!("Jdtls-Jsonls Bridge has not been initialized! Aborting..."),
-        }
-    }
-
-    fn children(&mut self) -> Option<&mut [Child]> {
-        match self {
-            Self::Initialized(_, _, children) => Some(children),
-            _ => None,
-        }
-    }
-
-    fn jdtls_client(&self) -> JdtlsClient<S>
-    where
-        S: Clone,
-    {
-        match self {
-            Self::Initialized(_, client, _) => client.clone(),
-            _ => panic!("Jdtls-Jsonls Bridge has not been initialized! Aborting..."),
+    fn shutdown(&mut self) -> [Child; 2] {
+        if let Self::Initialized(result) = mem::take(self) {
+            result
+        } else {
+            panic!("Java-Json server has not been initialized yet")
         }
     }
 }
 
+pub struct JavaJsonServerInner<S, L> {
+    client: JdtlsClient<S>,
+    jdtls: LsServer<S>,
+    jsonls: LsServer<S>,
+    state: RwLock<JavaJsonServerState<L>>,
+}
+
 #[derive(Clone)]
 pub struct JdtlsJsonServer<S, L> {
-    inner: Arc<RwLock<JdtlsJsonServerInner<S, L>>>,
+    inner: Arc<JavaJsonServerInner<S, L>>,
 }
 
 impl<S, L> JdtlsJsonServer<S, L>
 where
     S: Clone,
 {
-    pub fn new(bridge: Bridge<S>, socket: BridgeSocket<L>) -> Self {
+    pub fn new(
+        client: JdtlsClient<S>,
+        jdtls: LsServer<S>,
+        jsonls: LsServer<S>,
+        jdtls_socket: L,
+        jsonls_socket: L,
+    ) -> Self {
         Self {
-            inner: Arc::new(RwLock::new(JdtlsJsonServerInner::Created(bridge, socket))),
+            inner: Arc::new(JavaJsonServerInner {
+                client,
+                jdtls,
+                jsonls,
+                state: RwLock::new(JavaJsonServerState::Starting([jdtls_socket, jsonls_socket])),
+            }),
         }
     }
 
-    pub async fn into_router(self) -> DefaultingRouter<Self, LsServer<S>, ExitedError>
+    pub fn into_router(self) -> DefaultingRouter<Self, LogService<LsServer<S>>, ExitedError>
     where
         S: Service<Request, Response = Option<Response>> + Send + Sync + Clone + 'static,
         S::Error: Into<Box<dyn std::error::Error + Send + Sync>>
@@ -109,16 +105,16 @@ where
         L::RequestStream: Send,
         <L::ResponseSink as Sink<Response>>::Error: Error,
     {
-        let default = self.inner.read().await.bridge().server("jdtls").unwrap();
+        let default = LogLayer::new("client", "jdtls", false).layer(self.inner.jdtls.clone());
         let mut router = Router::new(self);
-        let default_layer = Identity::new();
+        let default_layer = LogLayer::new("client", "bridge", false);
         router
             .method(Initialize::METHOD, Self::initialize, default_layer.clone())
             .method(Shutdown::METHOD, Self::shutdown, default_layer);
         DefaultingRouter::new(router, default)
     }
 
-    async fn start_jdtls(&self, workspace_uri: &Uri) -> Result<(JdtlsClient<S>, Child), io::Error>
+    fn start_jdtls(&self, workspace_uri: &Uri, jdtls_socket: L) -> Result<Child, io::Error>
     where
         S: Service<Request, Response = Option<Response>> + Send + Sync + 'static,
         S::Future: Send + 'static,
@@ -129,13 +125,6 @@ where
         L::RequestStream: Send,
         <L::ResponseSink as Sink<Response>>::Error: Error,
     {
-        let socket = self
-            .inner
-            .write()
-            .await
-            .socket()
-            .server_socket("jdtls")
-            .expect("Unable to get Jdtls Socket");
         let workspace_name = workspace_uri
             .to_file_path()
             .unwrap()
@@ -176,17 +165,16 @@ where
             }
         };
 
-        let server = Server::new(input, output, socket);
-        let jdtls_client = JdtlsClient::new(self.client().await);
+        let server = Server::new(input, output, jdtls_socket);
         let serve_jdtls_client = server.serve(
-            LogLayer::new("client", "jdtls", true).layer(jdtls_client.clone().into_router()),
+            LogLayer::new("bridge", "jdtls", true).layer(self.inner.client.clone().into_router()),
         );
         tokio::spawn(async move { join!(forward_diagnostics_to_log, serve_jdtls_client) });
 
-        Ok((jdtls_client, child))
+        Ok(child)
     }
 
-    async fn start_jsonls(&self) -> Result<Child, io::Error>
+    fn start_jsonls(&self, jsonls_socket: L) -> Result<Child, io::Error>
     where
         L: Loopback + Send + 'static,
         L::RequestStream: Send,
@@ -204,36 +192,13 @@ where
 
         let input = child.stdout.take().unwrap();
         let output = child.stdin.take().unwrap();
-        let socket = self
-            .inner
-            .write()
-            .await
-            .socket()
-            .server_socket("jsonls")
-            .expect("Unable to get Jsonls Socket");
-        let server = Server::new(input, output, socket);
+        let server = Server::new(input, output, jsonls_socket);
         let serve_jsonls =
-            server.serve(LogLayer::new("client", "jsonls", true).layer(self.client().await));
+            server.serve(LogLayer::new("client", "jsonls", true).layer(self.inner.client.client()));
 
         tokio::spawn(serve_jsonls);
 
         Ok(child)
-    }
-
-    async fn client(&self) -> LsServer<S> {
-        self.inner.read().await.bridge().client()
-    }
-
-    async fn jdtls_client(&self) -> JdtlsClient<S> {
-        self.inner.read().await.jdtls_client()
-    }
-
-    async fn jdtls(&self) -> LsServer<S> {
-        self.inner.read().await.bridge().server("jdtls").unwrap()
-    }
-
-    async fn jsonls(&self) -> LsServer<S> {
-        self.inner.read().await.bridge().server("jsonls").unwrap()
     }
 }
 
@@ -259,46 +224,39 @@ where
             .first()
             .unwrap()
             .uri;
-        if let (Ok((jdtls_client, jdtls_child)), Ok(jsonls_child)) =
-            join!(self.start_jdtls(&workspace_uri), self.start_jsonls())
-        {
-            self.inner
-                .clone()
-                .write_owned()
-                .await
-                .map(|state| match state {
-                    JdtlsJsonServerInner::Created(bridge, _) => JdtlsJsonServerInner::Initialized(
-                        bridge,
-                        jdtls_client,
-                        [jdtls_child, jsonls_child],
-                    ),
-                    _ => JdtlsJsonServerInner::Shutdown,
-                });
-            let _ = self.jsonls().await.initialize(params.clone()).await;
-            params.capabilities.window.as_mut().map(|c| { c.work_done_progress = None; });
-            let result = self.jdtls().await.initialize(params).await?;
-            while self.jdtls_client().await.get_status().await < LanguageStatus::Started {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-            Ok(result)
-        } else {
-            Err(jsonrpc::Error::internal_error())
+        self.inner
+            .state
+            .write()
+            .await
+            .initialize(|[jdtls_socket, jsonls_socket]| {
+                if let (Ok(jdtls_child), Ok(jsonls_child)) = (
+                    self.start_jdtls(workspace_uri, jdtls_socket),
+                    self.start_jsonls(jsonls_socket),
+                ) {
+                    [jdtls_child, jsonls_child]
+                } else {
+                    panic!("Unable to start jdtls or jsonls");
+                }
+            });
+        let _ = self.inner.jsonls.initialize(params.clone()).await?;
+
+        params.capabilities.window.as_mut().map(|c| {
+            c.work_done_progress = None;
+        });
+        let result = self.inner.jdtls.initialize(params).await?;
+        while self.inner.client.get_status().await < LanguageStatus::Started {
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
+        Ok(result)
     }
 
     async fn shutdown(&self) -> jsonrpc::Result<()> {
-        let jdtls = self.jdtls().await;
-        let jsonls = self.jsonls().await;
-        let _ = join!(jdtls.shutdown(), jsonls.shutdown());
+        let _ = join!(self.inner.jdtls.shutdown(), self.inner.jsonls.shutdown());
 
-        self.inner.write().await.map(|mut inner| {
-            if let Some(children) = inner.children() {
-                for child in children {
-                    let _ = child.kill();
-                }
-            }
-            JdtlsJsonServerInner::Shutdown
-        });
+        let children = self.inner.state.write().await.shutdown();
+        for mut child in children {
+            let _ = child.kill().await;
+        }
         Ok(())
     }
 }

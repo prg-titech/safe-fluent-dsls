@@ -58,7 +58,7 @@ pub struct LogService<S> {
 impl<S, Request> Service<Request> for LogService<S>
 where
     Request: Serialize,
-    S: Service<Request, Response = Option<Response>> + Send + Sync,
+    S: Service<Request, Response = Option<Response>> + Send,
     S::Error: Display + Send + 'static,
     S::Future: Send + 'static,
 {

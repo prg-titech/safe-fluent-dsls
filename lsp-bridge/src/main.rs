@@ -1,11 +1,12 @@
 use std::{error::Error, fs::File};
 
 use crate::{
-    bridge::{core::simple::SimpleBridge, create_bridge, java_json::server::JdtlsJsonServer},
+    bridge::{
+        create_bridge,
+        java_json::{java_client::JdtlsClient, server::JdtlsJsonServer},
+    },
     layer::log::LogLayer,
-    transport::core::LsHandle,
 };
-use futures::{FutureExt, select};
 use log::{LevelFilter, info};
 use simplelog::{ConfigBuilder, WriteLogger};
 use tower::Layer;
@@ -39,8 +40,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     info!("Constructing bridge...");
 
     let (bridge, mut socket) = create_bridge(&["jdtls", "jsonls"]);
+    let client = JdtlsClient::new(bridge.client());
     let client_socket = socket.client_socket().unwrap();
-    let bridge = JdtlsJsonServer::new(bridge, socket).into_router().await;
+    let jdtls = bridge.server("jdtls").unwrap();
+    let jdtls_socket = socket.server_socket("jdtls").unwrap();
+    let jsonls = bridge.server("jsonls").unwrap();
+    let jsonls_socket = socket.server_socket("jsonls").unwrap();
+    let bridge =
+        JdtlsJsonServer::new(client, jdtls, jsonls, jdtls_socket, jsonls_socket).into_router();
     info!("Bridge constructed");
 
     let stdin = tokio::io::stdin();

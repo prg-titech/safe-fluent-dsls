@@ -3,18 +3,15 @@ use futures::{
     future::{self, BoxFuture},
 };
 use std::{
-    collections::HashMap,
-    convert::Infallible,
-    fmt::{self, Debug, Formatter},
-    marker::PhantomData,
-    sync::Arc,
-    task::{Context, Poll},
+    collections::HashMap, convert::Infallible, fmt::{self, Debug, Display, Formatter}, marker::PhantomData, sync::Arc, task::{Context, Poll},
 };
 use tower::{Layer, Service, util::BoxService};
 use tower_lsp_server::{
     jsonrpc::{Error, FromParams, IntoResponse, Method, Request, Response},
     ls_types::LSPAny,
 };
+
+use crate::layer::log::LogLayer;
 
 pub struct DefaultingRouter<S, T, E = Infallible> {
     router: Router<S, E>,
@@ -57,7 +54,7 @@ pub struct Router<S, E = Infallible> {
     methods: HashMap<&'static str, BoxService<Request, Option<Response>, E>>,
 }
 
-impl<S: Send + Sync + 'static, E> Router<S, E> {
+impl<S: Send + Sync + 'static, E: Send + Sync + Display + 'static> Router<S, E> {
     /// Creates a new `Router` with the given shared state.
     pub fn new(server: S) -> Self {
         Self {
@@ -96,6 +93,15 @@ impl<S: Send + Sync + 'static, E> Router<S, E> {
         });
 
         self
+    }
+
+    pub fn log_method<P, R, F>(&mut self, name: &'static str, callback: F, log_layer: LogLayer) -> &mut Self 
+    where 
+        P: FromParams,
+        R: IntoResponse,
+        F: for<'a> Method<&'a S, P, R> + Clone + Send + Sync + 'static,
+    {
+        self.method(name, callback, log_layer)
     }
 }
 
