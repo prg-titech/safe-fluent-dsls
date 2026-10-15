@@ -251,7 +251,7 @@ where
     L::RequestStream: Send,
     <L::ResponseSink as Sink<Response>>::Error: Error,
 {
-    async fn initialize(&self, params: InitializeParams) -> jsonrpc::Result<InitializeResult> {
+    async fn initialize(&self, mut params: InitializeParams) -> jsonrpc::Result<InitializeResult> {
         let workspace_uri = &params
             .workspace_folders
             .as_ref()
@@ -275,6 +275,7 @@ where
                     _ => JdtlsJsonServerInner::Shutdown,
                 });
             let _ = self.jsonls().await.initialize(params.clone()).await;
+            params.capabilities.window.as_mut().map(|c| { c.work_done_progress = None; });
             let result = self.jdtls().await.initialize(params).await?;
             while self.jdtls_client().await.get_status().await < LanguageStatus::Started {
                 tokio::time::sleep(Duration::from_millis(10)).await;
