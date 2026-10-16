@@ -6,25 +6,50 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{io, mem};
 
+use dashmap::DashMap;
 use futures::join;
 use futures::{FutureExt, Sink};
-use log::info;
+use log::{error, info};
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
 use tower::layer::util::Identity;
 use tower::{Layer, Service};
 use tower_lsp_server::jsonrpc::{Request, Response};
+use tower_lsp_server::ls_types::notification::{
+    DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Notification,
+};
 use tower_lsp_server::ls_types::request::{Initialize, Request as LsRequest, Shutdown};
-use tower_lsp_server::ls_types::{InitializeParams, InitializeResult, Uri};
+use tower_lsp_server::ls_types::{
+    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
+    InitializeParams, InitializeResult, Uri,
+};
 use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 
 use crate::bridge::error::ExitedError;
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
 use crate::bridge::router::{DefaultingRouter, Router};
+use crate::document::{PositionEncoding, TextDocument};
 use crate::layer::layerable::Layerable;
 use crate::layer::log::{LogLayer, LogService};
 use crate::layer::server::LsServer;
+
+pub enum LanguageId {
+    Java,
+    Json,
+}
+
+impl TryFrom<String> for LanguageId {
+    type Error = String;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "json" | "jsonc" => Ok(Self::Json),
+            "java" => Ok(Self::Java),
+            _ => Err(value),
+        }
+    }
+}
 
 pub enum JavaJsonServerState<L> {
     Starting([L; 2]),
@@ -66,6 +91,8 @@ pub struct JavaJsonServerInner<S, L> {
     jsonls: LsServer<S>,
     state: RwLock<JavaJsonServerState<L>>,
     log_enabled: bool,
+
+    documents: DashMap<Uri, TextDocument<LanguageId>>,
 }
 
 #[derive(Clone)]
@@ -91,6 +118,7 @@ where
                 jsonls,
                 state: RwLock::new(JavaJsonServerState::Starting([jdtls_socket, jsonls_socket])),
                 log_enabled: false,
+                documents: DashMap::new(),
             }),
         }
     }
@@ -102,6 +130,7 @@ where
             jsonls,
             state,
             log_enabled: _,
+            documents,
         } = Arc::into_inner(self.inner).unwrap();
         let client = client.layer(LogLayer::new("client", "bridge", true));
         let jdtls = jdtls.layer(LogLayer::new("bridge", "jdtls", false));
@@ -113,6 +142,7 @@ where
                 jsonls,
                 state,
                 log_enabled: true,
+                documents,
             }),
         }
     }
@@ -136,7 +166,22 @@ where
         let default_layer = Identity::new();
         router
             .method(Initialize::METHOD, Self::initialize, default_layer.clone())
-            .method(Shutdown::METHOD, Self::shutdown, default_layer);
+            .method(Shutdown::METHOD, Self::shutdown, default_layer.clone())
+            .method(
+                DidOpenTextDocument::METHOD,
+                Self::did_open,
+                default_layer.clone(),
+            )
+            .method(
+                DidChangeTextDocument::METHOD,
+                Self::did_change,
+                default_layer.clone(),
+            )
+            .method(
+                DidCloseTextDocument::METHOD,
+                Self::did_close,
+                default_layer.clone(),
+            );
         DefaultingRouter::new(router, default)
     }
 
@@ -253,7 +298,7 @@ where
     L::RequestStream: Send,
     <L::ResponseSink as Sink<Response>>::Error: Error,
 {
-    async fn initialize(&self, mut params: InitializeParams) -> jsonrpc::Result<InitializeResult> {
+    async fn initialize(&self, params: InitializeParams) -> jsonrpc::Result<InitializeResult> {
         let workspace_uri = &params
             .workspace_folders
             .as_ref()
@@ -277,14 +322,48 @@ where
             });
         let _ = self.inner.jsonls.initialize(params.clone()).await?;
 
-        params.capabilities.window.as_mut().map(|c| {
-            c.work_done_progress = None;
-        });
         let result = self.inner.jdtls.initialize(params).await?;
         while self.inner.client.get_status().await < LanguageStatus::Started {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         Ok(result)
+    }
+
+    async fn did_open(&self, params: DidOpenTextDocumentParams) {
+        if let Ok(document) =
+            TextDocument::from_ls_document(params.text_document.clone(), PositionEncoding::Utf16)
+        {
+            let document = self
+                .inner
+                .documents
+                .entry(params.text_document.uri.clone())
+                .insert(document);
+            match document.language_id {
+                LanguageId::Java => self.inner.jdtls.did_open(params).await,
+                LanguageId::Json => self.inner.jsonls.did_open(params).await,
+            }
+        }
+    }
+
+    async fn did_change(&self, params: DidChangeTextDocumentParams) {
+        if let Some(mut document) = self.inner.documents.get_mut(&params.text_document.uri) {
+            if let Err(e) = document.update(params.clone()) {
+                error!("Document update error: {e}");
+            }
+            match document.language_id {
+                LanguageId::Java => self.inner.jdtls.did_change(params).await,
+                LanguageId::Json => self.inner.jsonls.did_change(params).await,
+            }
+        }
+    }
+
+    async fn did_close(&self, params: DidCloseTextDocumentParams) {
+        if let Some((_, document)) = self.inner.documents.remove(&params.text_document.uri) {
+            match document.language_id {
+                LanguageId::Java => self.inner.jdtls.did_close(params).await,
+                LanguageId::Json => self.inner.jsonls.did_close(params).await,
+            }
+        }
     }
 
     async fn shutdown(&self) -> jsonrpc::Result<()> {

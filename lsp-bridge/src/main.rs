@@ -15,6 +15,8 @@ use tower_lsp_server::Server;
 pub mod bridge;
 pub mod layer;
 pub mod service;
+pub mod document;
+pub mod ls_util;
 
 #[cfg(test)]
 mod test;

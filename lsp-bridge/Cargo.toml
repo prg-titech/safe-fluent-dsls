@@ -17,6 +17,7 @@ rstest = "0.27.0"
 serde = "1.0.229"
 serde_json = "*"
 simplelog = "0.12.2"
+texter = "0.3.0"
 tokio-util = "0.7.19"
 tower = { version = "0.5.3", features = ["full"] }
 tower-lsp-server = "0.23.0"
