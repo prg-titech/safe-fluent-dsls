@@ -1,8 +1,16 @@
-use std::fmt::{Debug, Display};
+use std::{
+    collections::LinkedList,
+    fmt::{Debug, Display},
+    ops::{Deref, DerefMut},
+};
 use texter::core::text::Text;
 use tower_lsp_server::ls_types::{DidChangeTextDocumentParams, TextDocumentItem, Uri};
 
-use crate::ls_util::ls_to_lsp::convert_change_event;
+use crate::{
+    document::virtual_document::VirtualDocument, ls_util::ls_to_lsp::convert_change_event,
+};
+
+pub mod virtual_document;
 
 #[derive(Debug, Clone, Copy)]
 pub enum PositionEncoding {
@@ -46,11 +54,29 @@ impl From<texter::error::Error> for Error {
     }
 }
 
-pub struct TextDocument<L> {
+pub struct Document<L> {
     pub uri: Uri,
     pub language_id: L,
     pub version: i32,
+    pub encoding: PositionEncoding,
     pub text: Text,
+}
+
+impl<L> Document<L> {
+    pub fn new(uri: Uri, language_id: L, encoding: PositionEncoding, text: Text) -> Self {
+        Self {
+            uri,
+            language_id,
+            version: 0,
+            encoding,
+            text,
+        }
+    }
+}
+
+pub struct TextDocument<L> {
+    inner: Document<L>,
+    virtual_documents: LinkedList<VirtualDocument<L>>,
 }
 
 impl<L> TextDocument<L> {
@@ -69,10 +95,14 @@ impl<L> TextDocument<L> {
             text,
         } = value;
         Ok(Self {
-            uri,
-            language_id: L::try_from(language_id)?,
-            version,
-            text: encoding.encode(text),
+            inner: Document {
+                uri,
+                language_id: L::try_from(language_id)?,
+                version,
+                encoding,
+                text: encoding.encode(text),
+            },
+            virtual_documents: LinkedList::new(),
         })
     }
 
@@ -89,5 +119,39 @@ impl<L> TextDocument<L> {
         self.version = updates.text_document.version;
 
         Ok(())
+    }
+}
+
+impl<L> Deref for TextDocument<L> {
+    type Target = Document<L>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
+impl<L> DerefMut for TextDocument<L> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.inner
+    }
+}
+
+impl<L, T> AsRef<T> for TextDocument<L>
+where
+    T: ?Sized,
+    <TextDocument<L> as Deref>::Target: AsRef<T>,
+{
+    fn as_ref(&self) -> &T {
+        self.deref().as_ref()
+    }
+}
+
+impl<L, T> AsMut<T> for TextDocument<L>
+where
+    T: ?Sized,
+    <TextDocument<L> as Deref>::Target: AsMut<T>,
+{
+    fn as_mut(&mut self) -> &mut T {
+        self.deref_mut().as_mut()
     }
 }
