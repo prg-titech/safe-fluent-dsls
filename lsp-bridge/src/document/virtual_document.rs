@@ -7,14 +7,24 @@ use std::{
 use texter::core::text::Text;
 use tower_lsp_server::ls_types::Uri;
 
-use crate::document::{Document, TextDocument};
+use crate::{
+    document::{Document, TextDocument},
+    java::string::{JavaStr, convert::UnknownEscapeSequenceError},
+};
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum TokenType {
+    Quote,
+    JavaString,
+    Replace(Arc<str>),
+}
 
 #[derive(Debug, Clone)]
 pub struct Token {
     pub delta_line: u32,
     pub delta_char: u32,
     pub length: u32,
-    pub replacement: Option<Arc<str>>,
+    pub token_type: TokenType,
 }
 
 pub struct VirtualDocument<L> {
@@ -41,14 +51,26 @@ impl<L> VirtualDocument<L> {
             } else {
                 col += token.delta_char as usize;
             }
-            if let Some(ref replacement) = token.replacement {
-                text_builder += replacement;
-            } else {
-                text_builder += document
-                    .text
-                    .get_row(row)
-                    .map(|row| &row[col..col + token.length as usize])
-                    .unwrap();
+            match token.token_type.clone() {
+                TokenType::Quote => {
+                    text_builder += document
+                        .text
+                        .get_row(row)
+                        .map(|row| &row[col..col + token.length as usize])
+                        .unwrap();
+                }
+                TokenType::JavaString => {
+                    text_builder += &document
+                        .text
+                        .get_row(row)
+                        .map(|row| &row[col..col + token.length as usize])
+                        .ok_or(UnknownEscapeSequenceError { raw_char: 0 })
+                        .and_then(|s| JavaStr::from_inner(s).try_to_string())
+                        .unwrap();
+                }
+                TokenType::Replace(ref replacement) => {
+                    text_builder += replacement;
+                }
             }
             col += token.length as usize;
         }

@@ -17,6 +17,7 @@ pub mod layer;
 pub mod service;
 pub mod document;
 pub mod ls_util;
+pub mod java;
 
 #[cfg(test)]
 mod test;
