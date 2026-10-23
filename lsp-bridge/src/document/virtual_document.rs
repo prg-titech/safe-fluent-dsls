@@ -9,78 +9,147 @@ use tower_lsp_server::ls_types::Uri;
 
 use crate::{
     document::{Document, TextDocument},
-    java::string::{JavaStr, convert::UnknownEscapeSequenceError},
+    java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
 };
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum TokenType {
-    Quote,
-    JavaString,
-    Replace(Arc<str>),
-}
 
 #[derive(Debug, Clone)]
 pub struct Token {
     pub delta_line: u32,
     pub delta_char: u32,
     pub length: u32,
-    pub token_type: TokenType,
+    pub replacement: Option<Arc<str>>,
+}
+
+impl Token {
+    pub fn new(
+        delta_line: u32,
+        delta_char: u32,
+        length: u32,
+        replacement: Option<Arc<str>>,
+    ) -> Self {
+        Self {
+            delta_line,
+            delta_char,
+            length,
+            replacement,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TokenRange(Vec<Token>);
+
+impl TokenRange {
+    pub fn add_java_string(
+        &mut self,
+        raw_string: &str,
+        delta_line: u32,
+        delta_char: u32,
+    ) -> Result<(), UnknownEscapeSequenceError> {
+        decode_java_string_into_tokens(self, raw_string, delta_line, delta_char)
+    }
+
+    pub fn necessary_capacity(&self) -> usize {
+        self.0
+            .iter()
+            .map(|t| {
+                if let Some(replacement) = &t.replacement {
+                    replacement.len()
+                } else {
+                    t.length as usize
+                }
+            })
+            .sum()
+    }
+
+    pub fn capture(&self, s: &str) -> Option<String> {
+        let mut result = String::with_capacity(self.necessary_capacity());
+        let mut rows = s.lines();
+        let mut current_row = rows.next()?;
+        let mut current_char = 0usize;
+        for token in self.0.iter() {
+            for _ in 0..token.delta_line {
+                current_row = rows.next()?;
+                current_char = 0;
+            }
+            current_char += token.delta_char as usize;
+            if let Some(replacement) = &token.replacement {
+                result += replacement;
+            } else {
+                let end_char = current_char + (token.length as usize);
+                if end_char > current_row.len() {
+                    if current_char >= current_row.len() {
+                        result += "\n";
+                    } else {
+                        result += &current_row[current_char..];
+                        result += "\n";
+                    }
+                } else {
+                    result += &current_row[current_char..end_char];
+                }
+            }
+            current_char += token.length as usize;
+        }
+        Some(result)
+    }
+}
+
+impl Deref for TokenRange {
+    type Target = Vec<Token>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for TokenRange {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+
+impl<T> AsRef<T> for TokenRange
+where
+    T: ?Sized,
+    <Self as Deref>::Target: AsRef<T>,
+{
+    fn as_ref(&self) -> &T {
+        self.deref().as_ref()
+    }
+}
+
+impl<T> AsMut<T> for TokenRange
+where
+    T: ?Sized,
+    <Self as Deref>::Target: AsMut<T>,
+{
+    fn as_mut(&mut self) -> &mut T {
+        self.deref_mut().as_mut()
+    }
 }
 
 pub struct VirtualDocument<L> {
     pub inner: Document<L>,
-    pub tokens: Vec<Token>,
+    pub tokens: TokenRange,
 }
 
 impl<L> VirtualDocument<L> {
     pub(crate) fn from_document(
         document: &TextDocument<L>,
         id: String,
-        tokens: Vec<Token>,
+        tokens: TokenRange,
         language_id: L,
     ) -> Self {
         let path: PathBuf = document.uri.path().to_string().into();
         let uri = Uri::from_file_path(path.join(id)).unwrap();
-        let mut text_builder = String::new();
-        let mut row = 0usize;
-        let mut col = 0usize;
-        for token in tokens.iter() {
-            if token.delta_line > 0 {
-                row += token.delta_line as usize;
-                col = token.delta_char as usize;
-            } else {
-                col += token.delta_char as usize;
-            }
-            match token.token_type.clone() {
-                TokenType::Quote => {
-                    text_builder += document
-                        .text
-                        .get_row(row)
-                        .map(|row| &row[col..col + token.length as usize])
-                        .unwrap();
-                }
-                TokenType::JavaString => {
-                    text_builder += &document
-                        .text
-                        .get_row(row)
-                        .map(|row| &row[col..col + token.length as usize])
-                        .ok_or(UnknownEscapeSequenceError { raw_char: 0 })
-                        .and_then(|s| JavaStr::from_inner(s).try_to_string())
-                        .unwrap();
-                }
-                TokenType::Replace(ref replacement) => {
-                    text_builder += replacement;
-                }
-            }
-            col += token.length as usize;
-        }
+        let text = Text::new(tokens.capture(&document.text.text).unwrap());
 
         Self {
             tokens,
             inner: Document {
                 uri,
                 language_id,
-                text: Text::new(text_builder),
+                text,
                 version: 0,
                 encoding: super::PositionEncoding::Utf8,
             },
