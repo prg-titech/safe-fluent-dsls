@@ -21,6 +21,7 @@ texter = "0.3.0"
 tokio-util = "0.7.19"
 tower = { version = "0.5.3", features = ["full"] }
 tower-lsp-server = "0.23.0"
+tree-sitter-java = "0.23.5"
 
 [dependencies.tokio]
 version = "1.53.1"

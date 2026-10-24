@@ -1,15 +1,18 @@
+use log::debug;
 use std::{
     collections::LinkedList,
     fmt::{Debug, Display},
     ops::{Deref, DerefMut},
 };
-use texter::core::text::Text;
+use texter::{core::text::Text, tree_sitter::Tree};
 use tower_lsp_server::ls_types::{DidChangeTextDocumentParams, TextDocumentItem, Uri};
 
 use crate::{
-    document::virtual_document::VirtualDocument, ls_util::ls_to_lsp::convert_change_event,
+    document::{lang_id::LangId, virtual_document::VirtualDocument},
+    ls_util::ls_to_lsp::convert_change_event,
 };
 
+pub mod lang_id;
 pub mod virtual_document;
 
 #[derive(Debug, Clone, Copy)]
@@ -76,17 +79,33 @@ impl<L> Document<L> {
 
 pub struct TextDocument<L> {
     inner: Document<L>,
+    ast: Option<Tree>,
     virtual_documents: LinkedList<VirtualDocument<L>>,
 }
 
 impl<L> TextDocument<L> {
+    pub fn parts_mut<'a>(
+        &'a mut self,
+    ) -> (
+        &'a mut Document<L>,
+        Option<&'a mut Tree>,
+        &'a mut LinkedList<VirtualDocument<L>>,
+    ) {
+        let Self {
+            inner,
+            ast,
+            virtual_documents,
+        } = self;
+        (inner, ast.as_mut(), virtual_documents)
+    }
+
     pub fn from_ls_document(
         value: TextDocumentItem,
         encoding: PositionEncoding,
-    ) -> Result<Self, L::Error>
+    ) -> Result<Self, L::Err>
     where
-        L: TryFrom<String>,
-        L::Error: Debug,
+        L: LangId,
+        L::Err: Debug,
     {
         let TextDocumentItem {
             uri,
@@ -94,19 +113,25 @@ impl<L> TextDocument<L> {
             version,
             text,
         } = value;
+        let language_id: L = str::parse(&language_id)?;
+        let ast = language_id.parse(&text, None);
         Ok(Self {
             inner: Document {
                 uri,
-                language_id: L::try_from(language_id)?,
+                language_id,
                 version,
                 encoding,
                 text: encoding.encode(text),
             },
+            ast,
             virtual_documents: LinkedList::new(),
         })
     }
 
-    pub fn update(&mut self, updates: DidChangeTextDocumentParams) -> Result<(), Error> {
+    pub fn update(&mut self, updates: DidChangeTextDocumentParams) -> Result<(), Error>
+    where
+        L: LangId,
+    {
         if self.version >= updates.text_document.version {
             return Err(Error::VersionOutOfSyncError {
                 old: updates.text_document.version,
@@ -114,7 +139,22 @@ impl<L> TextDocument<L> {
             });
         }
         for change in updates.content_changes {
-            self.text.update(convert_change_event(change), &mut ())?;
+            let change = convert_change_event(change);
+            let (document, ast, _) = self.parts_mut();
+            if let Some(ast) = ast {
+                document.text.update(change, ast)?;
+                *ast = document
+                    .language_id
+                    .parse(&document.text.text, Some(ast))
+                    .unwrap();
+                debug!(
+                    "File: {}, AST: {}",
+                    document.uri.as_str(),
+                    ast.root_node().to_sexp()
+                )
+            } else {
+                document.text.update(change, &mut ())?;
+            }
         }
         self.version = updates.text_document.version;
 

@@ -2,7 +2,8 @@ use std::error::Error;
 use std::fmt::Display;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::process::Stdio;
-use std::sync::Arc;
+use std::str::FromStr;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use std::{io, mem};
 
@@ -10,6 +11,7 @@ use dashmap::DashMap;
 use futures::join;
 use futures::{FutureExt, Sink};
 use log::{error, info};
+use texter::tree_sitter::{Language, Parser, Tree};
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
@@ -29,24 +31,61 @@ use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 use crate::bridge::error::ExitedError;
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
 use crate::bridge::router::{DefaultingRouter, Router};
+use crate::document::lang_id::LangId;
 use crate::document::{PositionEncoding, TextDocument};
 use crate::layer::layerable::Layerable;
 use crate::layer::log::{LogLayer, LogService};
 use crate::layer::server::LsServer;
 
+static JAVA_PARSER: LazyLock<std::sync::RwLock<Parser>> =
+    LazyLock::new(|| std::sync::RwLock::new(LanguageId::Java.initialize_parser().unwrap()));
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LanguageId {
     Java,
     Json,
 }
 
-impl TryFrom<String> for LanguageId {
-    type Error = String;
+impl LangId for LanguageId {
+    fn is_parsable(&self) -> bool {
+        match self {
+            LanguageId::Java => true,
+            LanguageId::Json => false,
+        }
+    }
 
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        match value.as_str() {
+    fn initialize_parser(&self) -> Option<Parser> {
+        match self {
+            LanguageId::Java => {
+                let mut parser = Parser::new();
+                parser
+                    .set_language(&Language::new(tree_sitter_java::LANGUAGE))
+                    .expect("Tree sitter java version out of sync with tree sitter version");
+                Some(parser)
+            }
+            LanguageId::Json => None,
+        }
+    }
+
+    fn parse(&self, source: impl AsRef<[u8]>, old: Option<&Tree>) -> Option<Tree> {
+        match self {
+            LanguageId::Java => {
+                let mut parser = JAVA_PARSER.write().expect("Java parser was poisoned");
+                parser.parse(source, old)
+            }
+            LanguageId::Json => None,
+        }
+    }
+}
+
+impl FromStr for LanguageId {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
             "json" | "jsonc" => Ok(Self::Json),
             "java" => Ok(Self::Java),
-            _ => Err(value),
+            _ => Err(value.into()),
         }
     }
 }
