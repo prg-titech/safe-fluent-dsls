@@ -1,16 +1,14 @@
-pub mod generated;
-
 use std::{
     ops::{Deref, DerefMut},
     sync::LazyLock,
 };
 
-use auto_lsp::tree_sitter::{
-    Node, Query, QueryCursor, StreamingIterator, StreamingIteratorMut, TextProvider, Tree,
+use texter::tree_sitter::{
+    Node, Query, QueryCursor, StreamingIterator, TextProvider, Tree,
 };
 
 use crate::{
-    document::virtual_document::{Token, TokenRange},
+    document::virtual_document::{TokenRange},
     java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
 };
 
@@ -70,7 +68,7 @@ pub fn java_string_to_tokens(
 
 #[cfg(test)]
 mod test {
-    use auto_lsp::tree_sitter::{QueryCursor, StreamingIterator};
+    use texter::tree_sitter::{QueryCursor, StreamingIterator};
 
     use crate::{
         bridge::java_json::server::LanguageId,

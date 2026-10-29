@@ -10,8 +10,8 @@ use std::{io, mem};
 use dashmap::DashMap;
 use futures::join;
 use futures::{FutureExt, Sink};
-use log::{error, info};
-use auto_lsp::tree_sitter::{Language, Parser, Tree};
+use log::info;
+use texter::tree_sitter::{Language, Parser, Tree};
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
@@ -31,19 +31,33 @@ use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 use crate::bridge::error::ExitedError;
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
 use crate::bridge::router::{DefaultingRouter, Router};
+use crate::document::PositionEncoding;
 use crate::document::lang_id::LangId;
-use crate::document::{PositionEncoding, TextDocument};
+use crate::java::document::JavaDocument;
 use crate::layer::layerable::Layerable;
 use crate::layer::log::{LogLayer, LogService};
 use crate::layer::server::LsServer;
 
-static JAVA_PARSER: LazyLock<std::sync::RwLock<Parser>> =
+pub static JAVA_PARSER: LazyLock<std::sync::RwLock<Parser>> =
     LazyLock::new(|| std::sync::RwLock::new(LanguageId::Java.initialize_parser().unwrap()));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LanguageId {
     Java,
     Json,
+}
+
+impl Display for LanguageId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}",
+            match *self {
+                LanguageId::Java => "java",
+                LanguageId::Json => "json",
+            }
+        )
+    }
 }
 
 impl LangId for LanguageId {
@@ -131,12 +145,19 @@ pub struct JavaJsonServerInner<S, L> {
     state: RwLock<JavaJsonServerState<L>>,
     log_enabled: bool,
 
-    documents: DashMap<Uri, TextDocument<LanguageId>>,
+    documents: DashMap<Uri, JavaDocument>,
 }
 
-#[derive(Clone)]
 pub struct JdtlsJsonServer<S, L> {
     inner: Arc<JavaJsonServerInner<S, L>>,
+}
+
+impl<S, L> Clone for JdtlsJsonServer<S, L> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: self.inner.clone(),
+        }
+    }
 }
 
 impl<S, L> JdtlsJsonServer<S, L>
@@ -160,6 +181,14 @@ where
                 documents: DashMap::new(),
             }),
         }
+    }
+
+    pub fn jdtls(&self) -> LsServer<S> {
+        self.inner.jdtls.clone()
+    }
+
+    pub fn jsonls(&self) -> LsServer<S> {
+        self.inner.jsonls.clone()
     }
 
     pub fn with_log(self) -> JdtlsJsonServer<LogService<S>, L> {
@@ -369,39 +398,35 @@ where
     }
 
     async fn did_open(&self, params: DidOpenTextDocumentParams) {
-        if let Ok(document) =
-            TextDocument::from_ls_document(params.text_document.clone(), PositionEncoding::Utf16)
-        {
-            let document = self
-                .inner
-                .documents
-                .entry(params.text_document.uri.clone())
-                .insert(document);
-            match document.language_id {
-                LanguageId::Java => self.inner.jdtls.did_open(params).await,
-                LanguageId::Json => self.inner.jsonls.did_open(params).await,
+        if let Ok(lang_id) = LanguageId::from_str(&params.text_document.language_id) {
+            match lang_id {
+                LanguageId::Java => {
+                    let uri = params.text_document.uri.clone();
+                    let java_document = JavaDocument::new(params, PositionEncoding::Utf16);
+                    self.inner.documents.insert(uri.clone(), java_document);
+                    self.inner
+                        .documents
+                        .get_mut(&uri)
+                        .unwrap()
+                        .did_open(self.clone())
+                        .await;
+                }
+                LanguageId::Json => {
+                    self.jsonls().did_open(params).await;
+                }
             }
         }
     }
 
     async fn did_change(&self, params: DidChangeTextDocumentParams) {
         if let Some(mut document) = self.inner.documents.get_mut(&params.text_document.uri) {
-            if let Err(e) = document.update(params.clone()) {
-                error!("Document update error: {e}");
-            }
-            match document.language_id {
-                LanguageId::Java => self.inner.jdtls.did_change(params).await,
-                LanguageId::Json => self.inner.jsonls.did_change(params).await,
-            }
+            document.did_change(self.clone(), params).await;
         }
     }
 
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
-        if let Some((_, document)) = self.inner.documents.remove(&params.text_document.uri) {
-            match document.language_id {
-                LanguageId::Java => self.inner.jdtls.did_close(params).await,
-                LanguageId::Json => self.inner.jsonls.did_close(params).await,
-            }
+        if let Some((_, mut document)) = self.inner.documents.remove(&params.text_document.uri) {
+            document.did_close(self.clone()).await;
         }
     }
 

@@ -1,15 +1,25 @@
 use std::{
+    error::Error,
+    fmt::Display,
     ops::{Deref, DerefMut},
     path::PathBuf,
     sync::Arc,
 };
 
-use auto_lsp::texter::core::text::Text;
-use tower_lsp_server::ls_types::Uri;
+use texter::core::text::Text;
+use futures::Sink;
+use tower::Service;
+use tower_lsp_server::{
+    LanguageServer, Loopback,
+    jsonrpc::{self, Request, Response},
+    ls_types::{
+        DidCloseTextDocumentParams, DidOpenTextDocumentParams, TextDocumentIdentifier,
+        TextDocumentItem, Uri,
+    },
+};
 
 use crate::{
-    document::{Document, TextDocument},
-    java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
+    bridge::{error::ExitedError, java_json::server::JdtlsJsonServer}, document::{Document, TextDocument, lang_id::LangId}, java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
 };
 
 #[derive(Debug, Clone)]
@@ -135,6 +145,28 @@ pub struct VirtualDocument<L> {
 
 impl<L> VirtualDocument<L> {
     pub(crate) fn from_document(
+        document: &Document<L>,
+        id: String,
+        tokens: TokenRange,
+        language_id: L,
+    ) -> Self {
+        let path: PathBuf = document.uri.path().to_string().into();
+        let uri = Uri::from_file_path(path.join(id)).unwrap();
+        let text = Text::new(tokens.capture(&document.text.text).unwrap());
+
+        Self {
+            tokens,
+            inner: Document {
+                uri,
+                language_id,
+                version: 0,
+                encoding: super::PositionEncoding::Utf8,
+                text,
+            },
+        }
+    }
+
+    pub(crate) fn from_text_document(
         document: &TextDocument<L>,
         id: String,
         tokens: TokenRange,
@@ -154,6 +186,59 @@ impl<L> VirtualDocument<L> {
                 encoding: super::PositionEncoding::Utf8,
             },
         }
+    }
+
+    pub async fn did_open<S, M>(&self, server: JdtlsJsonServer<S, M>)
+    where
+        L: LangId,
+        S: Service<Request, Response = Option<Response>> + Send + Sync + Clone + 'static,
+        S::Error: Into<Box<dyn std::error::Error + Send + Sync>>
+            + Into<ExitedError>
+            + Display
+            + Into<jsonrpc::Error>
+            + Send,
+        S::Future: Send + 'static,
+        M: Loopback + Send + Sync + 'static,
+        M::ResponseSink: Send,
+        M::RequestStream: Send,
+        <M::ResponseSink as Sink<Response>>::Error: Error,
+    {
+        server
+            .jsonls()
+            .did_open(DidOpenTextDocumentParams {
+                text_document: TextDocumentItem {
+                    uri: self.uri.clone(),
+                    language_id: self.language_id.to_string(),
+                    version: self.version,
+                    text: self.text.text.clone(),
+                },
+            })
+            .await;
+    }
+
+    pub async fn did_close<S, M>(&self, server: JdtlsJsonServer<S, M>)
+    where
+        L: LangId,
+        S: Service<Request, Response = Option<Response>> + Send + Sync + Clone + 'static,
+        S::Error: Into<Box<dyn std::error::Error + Send + Sync>>
+            + Into<ExitedError>
+            + Display
+            + Into<jsonrpc::Error>
+            + Send,
+        S::Future: Send + 'static,
+        M: Loopback + Send + Sync + 'static,
+        M::ResponseSink: Send,
+        M::RequestStream: Send,
+        <M::ResponseSink as Sink<Response>>::Error: Error,
+    {
+        server
+            .jsonls()
+            .did_close(DidCloseTextDocumentParams {
+                text_document: TextDocumentIdentifier {
+                    uri: self.uri.clone(),
+                },
+            })
+            .await;
     }
 }
 

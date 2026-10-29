@@ -2,15 +2,12 @@
 name = "lsp-bridge"
 version = "0.1.0"
 edition = "2024"
-build = "build.rs"
 
 [workspace.dependencies]
-auto-lsp = "0.6.2"
 tree-sitter-java = "0.23.5"
 
 [dependencies]
 assert_cmd = "2.2.2"
-auto-lsp = { workspace = true }
 dashmap = "6.2.1"
 escargot = "1.0.1"
 futures = "0.3.34"
@@ -27,14 +24,8 @@ tokio-util = "0.7.20"
 tower = { version = "0.5.3", features = ["full"] }
 tower-lsp-server = "0.23.0"
 tree-sitter-java = { workspace = true }
+texter = "0.3.0"
 
 [dependencies.tokio]
 version = "1.54.1"
 features = ["full"]
-
-[build-dependencies]
-auto-lsp = { workspace = true }
-auto-lsp-codegen = "0.2.1"
-prettyplease = "0.3.0"
-syn = "3.0.9"
-tree-sitter-java = { workspace = true }

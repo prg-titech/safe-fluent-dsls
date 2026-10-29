@@ -1,10 +1,10 @@
-use auto_lsp::texter::core::text::Text;
-use auto_lsp::tree_sitter::Tree;
 use std::{
     collections::LinkedList,
     fmt::{Debug, Display},
     ops::{Deref, DerefMut},
 };
+use texter::core::text::Text;
+use texter::tree_sitter::Tree;
 use tower_lsp_server::ls_types::{DidChangeTextDocumentParams, TextDocumentItem, Uri};
 
 use crate::document::{lang_id::LangId, virtual_document::VirtualDocument};
@@ -31,7 +31,7 @@ impl PositionEncoding {
 
 #[derive(Debug)]
 pub enum Error {
-    TexterError(auto_lsp::texter::error::Error),
+    TexterError(texter::error::Error),
     VersionOutOfSyncError { old: i32, new: i32 },
 }
 
@@ -48,8 +48,8 @@ impl Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<auto_lsp::texter::error::Error> for Error {
-    fn from(value: auto_lsp::texter::error::Error) -> Self {
+impl From<texter::error::Error> for Error {
+    fn from(value: texter::error::Error) -> Self {
         Self::TexterError(value)
     }
 }

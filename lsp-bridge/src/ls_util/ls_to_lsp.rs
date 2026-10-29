@@ -1,6 +1,6 @@
 use std::mem;
 
-use auto_lsp::lsp_types;
+use texter::lsp_types;
 use tower_lsp_server::ls_types;
 
 pub fn convert_change_event(
