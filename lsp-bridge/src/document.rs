@@ -1,16 +1,13 @@
-use log::debug;
+use auto_lsp::texter::core::text::Text;
+use auto_lsp::tree_sitter::Tree;
 use std::{
     collections::LinkedList,
     fmt::{Debug, Display},
     ops::{Deref, DerefMut},
 };
-use texter::{core::text::Text, tree_sitter::Tree};
 use tower_lsp_server::ls_types::{DidChangeTextDocumentParams, TextDocumentItem, Uri};
 
-use crate::{
-    document::{lang_id::LangId, virtual_document::VirtualDocument},
-    ls_util::ls_to_lsp::convert_change_event,
-};
+use crate::document::{lang_id::LangId, virtual_document::VirtualDocument};
 
 pub mod lang_id;
 pub mod virtual_document;
@@ -34,7 +31,7 @@ impl PositionEncoding {
 
 #[derive(Debug)]
 pub enum Error {
-    TexterError(texter::error::Error),
+    TexterError(auto_lsp::texter::error::Error),
     VersionOutOfSyncError { old: i32, new: i32 },
 }
 
@@ -51,8 +48,8 @@ impl Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<texter::error::Error> for Error {
-    fn from(value: texter::error::Error) -> Self {
+impl From<auto_lsp::texter::error::Error> for Error {
+    fn from(value: auto_lsp::texter::error::Error) -> Self {
         Self::TexterError(value)
     }
 }
@@ -139,22 +136,7 @@ impl<L> TextDocument<L> {
             });
         }
         for change in updates.content_changes {
-            let change = convert_change_event(change);
-            let (document, ast, _) = self.parts_mut();
-            if let Some(ast) = ast {
-                document.text.update(change, ast)?;
-                *ast = document
-                    .language_id
-                    .parse(&document.text.text, Some(ast))
-                    .unwrap();
-                debug!(
-                    "File: {}, AST: {}",
-                    document.uri.as_str(),
-                    ast.root_node().to_sexp()
-                )
-            } else {
-                document.text.update(change, &mut ())?;
-            }
+            todo!();
         }
         self.version = updates.text_document.version;
 

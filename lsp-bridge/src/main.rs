@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 use std::{error::Error, fs::File};
 
 use crate::{
@@ -13,11 +15,11 @@ use tower::Layer;
 use tower_lsp_server::Server;
 
 pub mod bridge;
-pub mod layer;
-pub mod service;
 pub mod document;
-pub mod ls_util;
 pub mod java;
+pub mod layer;
+pub mod ls_util;
+pub mod service;
 
 #[cfg(test)]
 mod test;

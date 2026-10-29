@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use texter::tree_sitter::{Parser, Tree};
+use auto_lsp::tree_sitter::{Parser, Tree};
 
 pub trait LangId: FromStr {
     fn is_parsable(&self) -> bool;

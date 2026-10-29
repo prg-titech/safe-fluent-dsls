@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use texter::core::text::Text;
+use auto_lsp::texter::core::text::Text;
 use tower_lsp_server::ls_types::Uri;
 
 use crate::{

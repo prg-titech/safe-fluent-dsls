@@ -11,7 +11,7 @@ use dashmap::DashMap;
 use futures::join;
 use futures::{FutureExt, Sink};
 use log::{error, info};
-use texter::tree_sitter::{Language, Parser, Tree};
+use auto_lsp::tree_sitter::{Language, Parser, Tree};
 use tokio::io::AsyncBufReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
