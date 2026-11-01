@@ -30,6 +30,7 @@ use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 
 use crate::bridge::error::ExitedError;
 use crate::bridge::java_json::java_client::{JdtlsClient, LanguageStatus};
+use crate::bridge::java_json::json_client::JsonlsClient;
 use crate::bridge::router::{DefaultingRouter, Router};
 use crate::document::PositionEncoding;
 use crate::document::lang_id::LangId;
@@ -145,7 +146,7 @@ pub struct JavaJsonServerInner<S, L> {
     state: RwLock<JavaJsonServerState<L>>,
     log_enabled: bool,
 
-    documents: DashMap<Uri, JavaDocument>,
+    documents: Arc<DashMap<Uri, JavaDocument>>,
 }
 
 pub struct JdtlsJsonServer<S, L> {
@@ -178,7 +179,7 @@ where
                 jsonls,
                 state: RwLock::new(JavaJsonServerState::Starting([jdtls_socket, jsonls_socket])),
                 log_enabled: false,
-                documents: DashMap::new(),
+                documents: Arc::new(DashMap::new()),
             }),
         }
     }
@@ -320,13 +321,17 @@ where
 
     fn start_jsonls(&self, jsonls_socket: L) -> Result<Child, io::Error>
     where
-        L: Loopback + Send + 'static,
-        L::RequestStream: Send,
-        L::ResponseSink: Send,
-        <L::ResponseSink as Sink<Response>>::Error: Error,
         S: Service<Request, Response = Option<Response>> + Send + Sync + 'static,
         S::Future: Send + 'static,
-        S::Error: Into<Box<dyn Error + Send + Sync>> + Display + Send + 'static,
+        S::Error: Into<jsonrpc::Error>
+            + Into<Box<dyn std::error::Error + Send + Sync>>
+            + Into<ExitedError>
+            + Display
+            + Send,
+        L: Loopback + Send + 'static,
+        L::ResponseSink: Send,
+        L::RequestStream: Send,
+        <L::ResponseSink as Sink<Response>>::Error: Error,
     {
         let mut child = Command::new("vscode-json-languageserver")
             .args(["--stdio"])
@@ -337,7 +342,8 @@ where
         let input = child.stdout.take().unwrap();
         let output = child.stdin.take().unwrap();
         let server = Server::new(input, output, jsonls_socket);
-        let service = self.inner.client.client();
+        let service = JsonlsClient::new(self.inner.client.client(), self.inner.documents.clone())
+            .into_router();
         let serve_jsonls = if self.inner.log_enabled {
             server
                 .serve(LogLayer::new("bridge", "jsonls", true).layer(service))

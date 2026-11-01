@@ -6,20 +6,25 @@ use std::{
     sync::Arc,
 };
 
-use texter::core::text::Text;
 use futures::Sink;
+use texter::core::text::Text;
 use tower::Service;
 use tower_lsp_server::{
     LanguageServer, Loopback,
     jsonrpc::{self, Request, Response},
     ls_types::{
-        DidCloseTextDocumentParams, DidOpenTextDocumentParams, TextDocumentIdentifier,
-        TextDocumentItem, Uri,
+        Diagnostic, DidCloseTextDocumentParams, DidOpenTextDocumentParams, Position, Range,
+        TextDocumentIdentifier, TextDocumentItem, Uri,
     },
 };
 
 use crate::{
-    bridge::{error::ExitedError, java_json::server::JdtlsJsonServer}, document::{Document, TextDocument, lang_id::LangId}, java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
+    bridge::{error::ExitedError, java_json::server::JdtlsJsonServer},
+    document::{Document, TextDocument, lang_id::LangId},
+    java::{
+        document::JavaDocument,
+        string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
+    },
 };
 
 #[derive(Debug, Clone)]
@@ -57,6 +62,54 @@ impl TokenRange {
         delta_char: u32,
     ) -> Result<(), UnknownEscapeSequenceError> {
         decode_java_string_into_tokens(self, raw_string, delta_line, delta_char)
+    }
+
+    fn compute_ranges(&self) -> Vec<Range> {
+        let mut current_position = Position {
+            line: 0,
+            character: 0,
+        };
+        let mut result = vec![];
+        for token in self.0.iter() {
+            current_position.line += token.delta_line;
+            current_position.character += token.delta_char;
+            let mut end = current_position.clone();
+            end.character += token.length;
+            result.push(Range {
+                start: current_position.clone(),
+                end: end.clone(),
+            });
+            current_position = end;
+        }
+        result
+    }
+
+    pub fn convert_position(&self, position: Position) -> Position {
+        let converted_line = self.0.first().unwrap().delta_line;
+        let mut converted_char = self.0.first().unwrap().delta_char;
+        let mut remaining_chars = position.character;
+        for token in self.0.iter() {
+            if let Some(replacement) = token.replacement.clone() {
+                if (remaining_chars as usize) <= replacement.len() {
+                    return Position {
+                        line: converted_line,
+                        character: converted_char + token.length,
+                    };
+                }
+                remaining_chars -= replacement.len() as u32;
+                converted_char += token.delta_char + token.length;
+            } else {
+                if remaining_chars <= token.length {
+                    return Position {
+                        line: converted_line,
+                        character: converted_char + remaining_chars,
+                    };
+                }
+                remaining_chars -= token.length;
+                converted_char += token.delta_char + token.length;
+            }
+        }
+        unreachable!()
     }
 
     pub fn necessary_capacity(&self) -> usize {
@@ -185,6 +238,43 @@ impl<L> VirtualDocument<L> {
                 version: 0,
                 encoding: super::PositionEncoding::Utf8,
             },
+        }
+    }
+
+    fn translate_position(&self, position: Position) -> Position {
+        self.tokens.convert_position(position)
+    }
+
+    fn translate_range(&self, range: Range) -> Range {
+        let Range { start, end } = range;
+        let start = self.translate_position(start);
+        let end = self.translate_position(end);
+        Range { start, end }
+    }
+
+    pub(crate) fn translate_diagnostic(&self, diagnostic: Diagnostic) -> Diagnostic {
+        let Diagnostic {
+            range,
+            severity,
+            code,
+            code_description,
+            source,
+            message,
+            related_information,
+            tags,
+            data,
+        } = diagnostic;
+        let range = self.translate_range(range);
+        Diagnostic {
+            range,
+            severity,
+            code,
+            code_description,
+            source,
+            message,
+            related_information,
+            tags,
+            data,
         }
     }
 

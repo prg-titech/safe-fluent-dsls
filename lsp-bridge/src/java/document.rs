@@ -9,7 +9,7 @@ use tower_lsp_server::{
     jsonrpc::{self, Request, Response},
     ls_types::{
         DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-        TextDocumentIdentifier, TextDocumentItem,
+        TextDocumentIdentifier, TextDocumentItem, Uri,
     },
 };
 
@@ -24,7 +24,7 @@ use crate::{
 };
 
 pub struct JavaDocument {
-    inner: Document<LanguageId>,
+    pub inner: Document<LanguageId>,
     ast: Tree,
 
     virtual_documents: Vec<VirtualDocument<LanguageId>>,
@@ -46,6 +46,15 @@ impl JavaDocument {
             ast,
             virtual_documents: vec![],
         }
+    }
+
+    pub fn get_virtual_document(&self, uri: &Uri) -> Option<&VirtualDocument<LanguageId>> {
+        for v in self.virtual_documents.iter() {
+            if &v.uri == uri {
+                return Some(v);
+            }
+        }
+        None
     }
 
     fn compute_virtual_documents(&self) -> Vec<VirtualDocument<LanguageId>> {
