@@ -24,7 +24,8 @@ use tower_lsp_server::ls_types::notification::{
 use tower_lsp_server::ls_types::request::{Initialize, Request as LsRequest, Shutdown};
 use tower_lsp_server::ls_types::{
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    InitializeParams, InitializeResult, Uri,
+    InitializeParams, InitializeResult, PublishDiagnosticsClientCapabilities,
+    TextDocumentClientCapabilities, Uri,
 };
 use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 
@@ -172,6 +173,7 @@ where
         jdtls_socket: L,
         jsonls_socket: L,
     ) -> Self {
+        let documents = client.documents.clone();
         Self {
             inner: Arc::new(JavaJsonServerInner {
                 client,
@@ -179,9 +181,13 @@ where
                 jsonls,
                 state: RwLock::new(JavaJsonServerState::Starting([jdtls_socket, jsonls_socket])),
                 log_enabled: false,
-                documents: Arc::new(DashMap::new()),
+                documents,
             }),
         }
+    }
+
+    pub fn client(&self) -> JdtlsClient<S> {
+        self.inner.client.clone()
     }
 
     pub fn jdtls(&self) -> LsServer<S> {
@@ -258,8 +264,11 @@ where
     where
         S: Service<Request, Response = Option<Response>> + Send + Sync + 'static,
         S::Future: Send + 'static,
-        S::Error:
-            Into<Box<dyn std::error::Error + Send + Sync>> + Into<ExitedError> + Display + Send,
+        S::Error: Into<Box<dyn std::error::Error + Send + Sync>>
+            + Into<ExitedError>
+            + Into<jsonrpc::Error>
+            + Display
+            + Send,
         L: Loopback + Send + 'static,
         L::ResponseSink: Send,
         L::RequestStream: Send,
@@ -372,7 +381,7 @@ where
     L::RequestStream: Send,
     <L::ResponseSink as Sink<Response>>::Error: Error,
 {
-    async fn initialize(&self, params: InitializeParams) -> jsonrpc::Result<InitializeResult> {
+    async fn initialize(&self, mut params: InitializeParams) -> jsonrpc::Result<InitializeResult> {
         let workspace_uri = &params
             .workspace_folders
             .as_ref()
@@ -394,8 +403,25 @@ where
                     panic!("Unable to start jdtls or jsonls");
                 }
             });
+        if let Some(ref mut t) = params.capabilities.text_document {
+            if let Some(ref mut p) = t.publish_diagnostics {
+                p.version_support = None;
+            }
+        }
         let _ = self.inner.jsonls.initialize(params.clone()).await?;
 
+        let mut t = params
+            .capabilities
+            .text_document
+            .take()
+            .unwrap_or_else(TextDocumentClientCapabilities::default);
+        let mut p = t
+            .publish_diagnostics
+            .take()
+            .unwrap_or_else(PublishDiagnosticsClientCapabilities::default);
+        p.version_support = Some(true);
+        t.publish_diagnostics = Some(p);
+        params.capabilities.text_document = Some(t);
         let result = self.inner.jdtls.initialize(params).await?;
         while self.inner.client.get_status().await < LanguageStatus::Started {
             tokio::time::sleep(Duration::from_millis(10)).await;

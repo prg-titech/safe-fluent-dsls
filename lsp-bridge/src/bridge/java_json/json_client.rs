@@ -58,7 +58,6 @@ impl<S> JsonlsClient<S> {
 
     async fn publish_diagnostics_impl(&self, params: PublishDiagnosticsParams)
     where
-        S: Send + Sync + 'static + Clone,
         S: Service<Request, Response = Option<Response>> + Clone + Send + Sync + 'static,
         S::Error: Into<jsonrpc::Error>,
         S::Future: Send + 'static,
@@ -86,10 +85,9 @@ where
         version: Option<i32>,
     ) {
         let path: PathBuf = uri.path().as_str().into();
-        if let Some(original_document) = path
-            .parent()
-            .and_then(|p| Uri::from_file_path(p))
-            .and_then(|u| self.java_documents.get_mut(&u))
+        let parent_uri = path.parent().and_then(|p| Uri::from_file_path(p));
+        let original_document = parent_uri.as_ref().and_then(|u| self.java_documents.get_mut(&u));
+        if let (Some(parent_uri), Some(mut original_document)) = (parent_uri, original_document)
         {
             let diagnostics: Vec<_> = diags
                 .into_iter()
@@ -100,11 +98,15 @@ where
                         .translate_diagnostic(d)
                 })
                 .collect();
-            self.client
+            let version = Some(original_document.inner.version);
+            original_document
                 .publish_diagnostics(
-                    original_document.inner.uri.clone(),
-                    diagnostics,
-                    Some(original_document.inner.version),
+                    self.client(),
+                    PublishDiagnosticsParams {
+                        uri: parent_uri,
+                        diagnostics,
+                        version,
+                    },
                 )
                 .await;
         } else {

@@ -21,10 +21,7 @@ use tower_lsp_server::{
 use crate::{
     bridge::{error::ExitedError, java_json::server::JdtlsJsonServer},
     document::{Document, TextDocument, lang_id::LangId},
-    java::{
-        document::JavaDocument,
-        string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
-    },
+    java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
 };
 
 #[derive(Debug, Clone)]
@@ -62,26 +59,6 @@ impl TokenRange {
         delta_char: u32,
     ) -> Result<(), UnknownEscapeSequenceError> {
         decode_java_string_into_tokens(self, raw_string, delta_line, delta_char)
-    }
-
-    fn compute_ranges(&self) -> Vec<Range> {
-        let mut current_position = Position {
-            line: 0,
-            character: 0,
-        };
-        let mut result = vec![];
-        for token in self.0.iter() {
-            current_position.line += token.delta_line;
-            current_position.character += token.delta_char;
-            let mut end = current_position.clone();
-            end.character += token.length;
-            result.push(Range {
-                start: current_position.clone(),
-                end: end.clone(),
-            });
-            current_position = end;
-        }
-        result
     }
 
     pub fn convert_position(&self, position: Position) -> Position {
@@ -219,28 +196,6 @@ impl<L> VirtualDocument<L> {
         }
     }
 
-    pub(crate) fn from_text_document(
-        document: &TextDocument<L>,
-        id: String,
-        tokens: TokenRange,
-        language_id: L,
-    ) -> Self {
-        let path: PathBuf = document.uri.path().to_string().into();
-        let uri = Uri::from_file_path(path.join(id)).unwrap();
-        let text = Text::new(tokens.capture(&document.text.text).unwrap());
-
-        Self {
-            tokens,
-            inner: Document {
-                uri,
-                language_id,
-                text,
-                version: 0,
-                encoding: super::PositionEncoding::Utf8,
-            },
-        }
-    }
-
     fn translate_position(&self, position: Position) -> Position {
         self.tokens.convert_position(position)
     }
@@ -252,30 +207,9 @@ impl<L> VirtualDocument<L> {
         Range { start, end }
     }
 
-    pub(crate) fn translate_diagnostic(&self, diagnostic: Diagnostic) -> Diagnostic {
-        let Diagnostic {
-            range,
-            severity,
-            code,
-            code_description,
-            source,
-            message,
-            related_information,
-            tags,
-            data,
-        } = diagnostic;
-        let range = self.translate_range(range);
-        Diagnostic {
-            range,
-            severity,
-            code,
-            code_description,
-            source,
-            message,
-            related_information,
-            tags,
-            data,
-        }
+    pub(crate) fn translate_diagnostic(&self, mut diagnostic: Diagnostic) -> Diagnostic {
+        diagnostic.range = self.translate_range(diagnostic.range);
+        diagnostic
     }
 
     pub async fn did_open<S, M>(&self, server: JdtlsJsonServer<S, M>)

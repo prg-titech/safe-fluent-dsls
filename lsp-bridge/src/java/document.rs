@@ -1,15 +1,16 @@
-use std::{error::Error, fmt::Display};
+use std::{cmp::Ordering, error::Error, fmt::Display};
 
 use futures::Sink;
-use log::error;
+use log::{error, warn};
 use texter::tree_sitter::{QueryCursor, StreamingIterator, Tree};
 use tower::Service;
 use tower_lsp_server::{
     LanguageServer, Loopback,
     jsonrpc::{self, Request, Response},
     ls_types::{
-        DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-        TextDocumentIdentifier, TextDocumentItem, Uri,
+        Diagnostic, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
+        DidOpenTextDocumentParams, PublishDiagnosticsParams, TextDocumentIdentifier,
+        TextDocumentItem, Uri,
     },
 };
 
@@ -20,6 +21,7 @@ use crate::{
     },
     document::{Document, PositionEncoding, lang_id::LangId, virtual_document::VirtualDocument},
     java::ast::{iter_string_literals, java_string_to_tokens},
+    layer::{client::LanguageClient, server::LsServer},
     ls_util::ls_to_lsp::convert_change_event,
 };
 
@@ -28,6 +30,7 @@ pub struct JavaDocument {
     ast: Tree,
 
     virtual_documents: Vec<VirtualDocument<LanguageId>>,
+    diagnostics: Vec<Diagnostic>,
 }
 
 impl JavaDocument {
@@ -45,6 +48,7 @@ impl JavaDocument {
             },
             ast,
             virtual_documents: vec![],
+            diagnostics: vec![],
         }
     }
 
@@ -142,6 +146,7 @@ impl JavaDocument {
             );
         }
         self.inner.version = changes.text_document.version;
+        self.diagnostics.clear();
         for change in changes.content_changes {
             let _ = self
                 .inner
@@ -187,5 +192,35 @@ impl JavaDocument {
         for v in self.virtual_documents.iter() {
             v.did_close(server.clone()).await;
         }
+    }
+
+    pub async fn publish_diagnostics<S>(
+        &mut self,
+        client: LsServer<S>,
+        mut params: PublishDiagnosticsParams,
+    ) where
+        S: Service<Request, Response = Option<Response>> + Send + Sync + Clone + 'static,
+        S::Error: Into<jsonrpc::Error>,
+        S::Future: Send + 'static,
+    {
+        let version = params.version.unwrap_or(self.inner.version);
+        match self.inner.version.cmp(&version) {
+            Ordering::Less => {
+                self.inner.version = version;
+                self.diagnostics = params.diagnostics;
+            }
+            Ordering::Equal => {
+                self.diagnostics.append(&mut params.diagnostics);
+            }
+            Ordering::Greater => {
+                warn!(
+                    "textDocument/publishDiagnostics: Got version {version}, expected >={}. Dropping diagnostics",
+                    self.inner.version
+                );
+            }
+        }
+        client
+            .publish_diagnostics(params.uri, self.diagnostics.clone(), Some(version))
+            .await;
     }
 }

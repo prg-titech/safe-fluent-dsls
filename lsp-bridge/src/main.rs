@@ -1,6 +1,6 @@
 #![recursion_limit = "256"]
 
-use std::{error::Error, fs::File};
+use std::{error::Error, fs::File, sync::Arc};
 
 use crate::{
     bridge::{
@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     info!("Constructing bridge...");
 
     let (bridge, mut socket) = create_bridge(&["jdtls", "jsonls"]);
-    let client = JdtlsClient::new(bridge.client());
+    let client = JdtlsClient::new(bridge.client(), Arc::default());
     let client_socket = socket.client_socket().unwrap();
     let jdtls = bridge.server("jdtls").unwrap();
     let jdtls_socket = socket.server_socket("jdtls").unwrap();
