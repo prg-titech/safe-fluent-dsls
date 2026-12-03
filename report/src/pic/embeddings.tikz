@@ -1,0 +1,36 @@
+\begin{tikzpicture}[
+node distance = 15mm and 2mm,
+     V/.style = {circle, draw, fill=gray!30},
+every edge quotes/.style = {auto, font=\footnotesize, sloped}
+                    ]
+  \node[text width=3cm, anchor=south] (s) {
+    \begin{lstlisting}[language=SQL, gobble=6]
+      SELECT name, age
+      FROM Students 
+      WHERE age >= 18
+    \end{lstlisting}
+  };
+
+  \node[text width=4cm, anchor=north] (r) at (-20mm, -20mm) {
+      \begin{lstlisting}[language=Java, gobble=4]
+    Query q = Query.of(
+      "SELECT name, age "
+      + "FROM Students "
+      + "WHERE age >= 18"
+    );
+    \end{lstlisting}
+  };
+
+  \node[text width=4cm, anchor=north] (f) at (20mm, -20mm) {
+      \begin{lstlisting}[language=Java, gobble=4]
+    Query q = Query
+      .select("name, age")
+      .from("Students")
+      .where("age >= 18");
+    \end{lstlisting}
+  };
+
+  \draw [->] (s) edge["Raw Embedding"] (r.north);
+  \draw [->] (s) edge["Fluent Embedding"] (f.north);
+
+\end{tikzpicture}

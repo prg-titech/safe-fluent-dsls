@@ -1,0 +1,23 @@
+\begin{tikzpicture}[
+node distance = 10mm and 5mm,
+     V/.style = {rectangle, draw, fill=gray!30, align=center, minimum width=30mm, minimum height=15mm, rounded corners},
+every edge quotes/.style = {auto, font=\footnotesize, sloped}
+]
+
+    \begin{scope}[nodes=V]
+        \node (client) {Client\\\small{Editor/IDE/\dots}};
+        \node[below=of client, fill=blue!30] (proxy) {Proxy Language\\Server};
+    \end{scope}
+
+    \node[below=of proxy, minimum height=15mm] (help) {};
+
+    \begin{scope}[nodes=V]
+        \node[left=of help] (HLS) {Host Language\\Server\\\small{Java/Python/C++/\dots}};
+        \node[right=of help] (ELS) {Embedded Language\\Server\\\small{SQL/Json/HTML/\dots}};
+    \end{scope}
+    
+    \draw [<->] (client) edge (proxy);
+    \draw [<->] (proxy) edge (HLS.north);
+    \draw [<->] (proxy) edge (ELS.north);
+
+\end{tikzpicture}
