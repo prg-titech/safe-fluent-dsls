@@ -138,7 +138,7 @@
 %%
 %% The "title" command has an optional parameter,
 %% allowing the author to define a "short title" to be used in page headers.
-\title{Embedded Language Analysis using Language Server Protocol}
+\title{Mixed Language Analysis using Language Server Protocol}
 
 %%
 %% The "author" command and its associated commands are used to define
@@ -148,7 +148,21 @@
 %% used to denote shared contribution to the research.
 \author{Dennis Prüne}
 % \orcid{0000-0002-1825-0097}
-\email{dennispruene2000@protonmail.com}
+\email{dennispruene@prg.is.titech.ac.jp}
+\affiliation{%
+  \institution{Institute of Science Tokyo}
+  \city{Tokyo}
+  \country{Japan}
+}
+\author{Youyou Cong}
+\email{cong@c.titech.ac.jp}
+\affiliation{%
+  \institution{Institute of Science Tokyo}
+  \city{Tokyo}
+  \country{Japan}
+}
+\author{Hidehiko Masuhara}
+\email{masuhara@acm.org}
 \affiliation{%
   \institution{Institute of Science Tokyo}
   \city{Tokyo}
@@ -232,55 +246,56 @@ JSON objects or the mixing of Javascript, HTML and CSS come to mind.
 Despite common usage, static analysis tools for mixed-language files are lacking.
 Contemporary research, such as FLING\cite{TODO}, is focused on generating fluent APIs which give certain
 static guarantees, such as syntactical correctness of the embedded language.
-So far, none of these tools have found popular adoption. More details in \cref{sec:related-work}.
+The problem with this approach is the lack wide-scale adoption.
+Fluent API generators are only useful when the generated libraries are actually used in production.
+So far, however, rewriting existing libraries or switching dependencies has not been considered worth the cost.
+More details in \cref{sec:related-work}.
 
-This research focuses on providing a framework which would be able to analyze mixed-language files as they are used in practice.
-We attempt to take the non-standardized and ad-hoc manner in which languages are mixed as a given.
-Our framework can, in theory, be applied both to raw language embeddings, where raw segments of different languages are interwoven
-in a single file, as well as fluent embeddings, where the embedded language is denoted using host language syntax.
-
-We generalize across languages by employing the Language Server Protocol(LSP).
-Our framework allows the construction of proxy language servers, which combine the features 
-of two LSP-adhering language servers at a time.
-We call the former the host language server(HLS) and the latter the embedded language server(ELS).
-The host language refers to the general-purpose programming language whose source files we are analyzing, whereas
-the embedded language refers to the fluent API, embedded DSL, etc., whose fragments are contained
-within the source files.
+This research focuses on providing a language-agnostic framework which would be able to analyze mixed-languages files as they are used in practice.
+We try to make as few assumptions as possible about the exact mechanism used to embed the language, whether it be done via pasting
+embedded language fragments in string literals or using a fluent interface.
+Language-agnosticity is achieved by employing the Language Server Protocol(LSP).
+Instead of implementing and reimplementing common language features for each language, our framework could be linked to
+any LSP-adhering language server.
 
 In this paper we present a general architecture for this framework, as well as a proof-of-concept Java-Json proxy language server.
-This proxy server adheres to the LSP and is capable of analyzing Java source files containing raw Json fragments.
+See \cref{sec:proposal} for details on the framework and \cref{sec:implementation} for the implementation.
 
 \section{Proposal}\label{sec:proposal}
 
 \begin{figure}[t]
 \centering
 \input{src/pic/embeddings.tikz}
-\label{lst:sql-example}
+\label{fig:sql-example}
 \caption{Embedding an SQL query in Java. Raw embedding left and fluent embedding right.}
 \end{figure}
 
-In this proposal, we consider the analysis of embedded languages, usually a domain-specific language, within a host language,
-usually a general-purpose programming language.
-For the embedding, we consider two particular use-cases:
+In this proposal, we tackle the problem of analyzing mixed-language source files.
+We limit ourselves to cases, where one language, the embedded language, appears within source files of another language, the host language.
+The framework we develop is intended to be as language-agnostic as possible.
+
+Embedded code fragments usually take one of two forms, illustrated in \cref{fig:sql-example}:
 \begin{enumerate}
   \item \emph{Raw embeddings.} These are instances where embedded language fragments are pasted into host-language source files
-  with only minor adjustment.
+  with only minor adjustment. These commonly appear in the form of string literals in the host language.
   \item \emph{Fluent embeddings.} These describe languages which were transformed to adhere to the host-language's syntax.
+  It is common for embedded language keywords to be translated to host language methods.
 \end{enumerate}
 
 First, we will tackle the analysis of raw embeddings.
 Once a particular code fragment is found to contain a raw embedding, pre-existing analysis tools can be applied.
 As such, our main challenges will be to find such fragments and map the results of analysis onto the sources.
-As can be seen in \cref{lst:sql-example}, the raw embedding of SQL on the left can only be identified as such due to the
-invocation of \texttt{Query.of(...)}.
-This means that our framework needs a way to resolve the meaning of symbols in the host language and also a way for
-users to register semantic constructs where embedded language fragments can appear.
+Consider the raw embedding depicted in \cref{fig:sql-example}. While we can tell from context, using the invocation of \texttt{Query.of()}, that
+the string literal inside is an SQL query, Java-specific analysis tools will only detect a string literal.
+Therefore, our framework needs a way for users to register contexts in which embedded code fragments appear, and a way to
+scan the host language for such occurences.
 
 The analysis of fluent embeddings is more complicated yet.
 In addition to the framework developed to analyze raw embeddings, we will need a systematic way to
 translate fragments of fluent embeddings back into the syntax of the embedded language.
-This proposal will mostly assume that these fragments are limited to simple embeddings, without
-template variables or other host language expressions mixed in.
+To keep the scope of this proposal within reasonable scope, we will assume that fluent embeddings do not
+contain template variables, e.g.~the fluent embedding in \cref{fig:sql-example} is allowed, while the embedding
+\texttt{Query.select("*").from(tableName)} is not, due to the host language variable \texttt{tableName}.
 
 \subsection{Bridging Language Servers}
 
@@ -293,11 +308,10 @@ template variables or other host language expressions mixed in.
 
 We propose a framework which combines two language servers, one for the host language, which we call the host language server~(HLS)
 and the other for the embedded language, which we call the embedded language server~(ELS).
-This framework aims to be language agnostic, by letting users attach any pre-existing language server they want for the HLS or ELS.
-Of course, with the breadth of languages and LSP-implementors existing today, some customization for each language will be necessary.
+Users can attach any language server, whether pre-existing or specially implemented.
 
 This framework will be used to create LSP-proxy servers, which schedules messages between the client, e.g.~the editor, IDE, or similar,
-the HLS and the ELS, as illustrated in fig.~(TODO).
+the HLS and the ELS, as illustrated in \cref{fig:architecture}.
 From the perspective of the client, the proxy server is simply a language server for the host language, whereas from the perspective
 of the HLS and ELS, the proxy acts as a language client.
 The role of the proxy is not to implement language features like diagnostics, symbol resolution or code actions directly, but 
@@ -318,6 +332,16 @@ In theory, our framework allows the use of any detection algorithm. We will desc
 option in \cref{sec:implementation}.
 
 \subsection{Fluent Interface Translation}
+
+The analysis of fluent embeddings requires mostly the same steps as the analysis of raw embeddings: scanning the file for 
+embedded code fragments, delegating the analysis to the ELS and projecting the results onto the source.
+The difference is that, recovering the original embedded code from the fragment is non-trivial.
+What we need is a bidirectional translation, transforming fluent embeddings into original embedded language syntax.
+
+Our algorithm exploits the tree-structure of fluent interfaces.
+Consider fig. (TODO). Here, the fluent embedding from \cref{fig:sql-example} is expressed as an abstract syntax tree with depth
+2. The root represents the entire method chain, the nodes at depth 1 represent the methods and the leaves represent the parameters.
+Subchains are also possible, as seen in fig. (TODO), where parameters themselves are allowed to be method chains.
 
 \section{Implementation}\label{sec:implementation}
 

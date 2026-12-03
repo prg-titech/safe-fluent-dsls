@@ -12,8 +12,8 @@ every edge quotes/.style = {auto, font=\footnotesize, sloped}
     \node[below=of proxy, minimum height=15mm] (help) {};
 
     \begin{scope}[nodes=V]
-        \node[left=of help] (HLS) {Host Language\\Server\\\small{Java/Python/C++/\dots}};
-        \node[right=of help] (ELS) {Embedded Language\\Server\\\small{SQL/Json/HTML/\dots}};
+        \node[left=of help] (HLS) {Host Language\\Server (HLS)\\\small{Java/Python/C++/\dots}};
+        \node[right=of help] (ELS) {Embedded Language\\Server (ELS)\\\small{SQL/Json/HTML/\dots}};
     \end{scope}
     
     \draw [<->] (client) edge (proxy);
