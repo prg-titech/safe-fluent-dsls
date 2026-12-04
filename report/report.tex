@@ -182,12 +182,12 @@
 %% article.
 \begin{abstract}
   Mixed-language programming, involving the use of multiple languages within a single source-file, has long been standard industry practice.
-  However, there is not yet an accepted standard for ensuring the correctness of embedded language fragments.
+  However, there is not yet an accepted standard to analyze embedded language fragments.
   We tackle this by introducing a Language Server Protocol (LSP) compatible proxy, which combines the capabilities of multiple language servers
   in one.
   This framework will be language-agnostic, capable of analyzing both host language and embedded language fragments within a single file.
-  As our preliminary research, we combined the Eclipse JDT language server with the official Json language server, into a single proxy which
-  can analyze Java source files containing Json string fragments.
+  As our preliminary research, we combined the Eclipse JDT language server with the official JSON language server, into a single proxy which
+  can analyze Java source files containing JSON string fragments.
 \end{abstract}
 
 %%
@@ -258,7 +258,7 @@ Language-agnosticity is achieved by employing the Language Server Protocol(LSP).
 Instead of implementing and reimplementing common language features for each language, our framework could be linked to
 any LSP-adhering language server.
 
-In this paper we present a general architecture for this framework, as well as a proof-of-concept Java-Json proxy language server.
+In this paper we present a general architecture for this framework, as well as a proof-of-concept Java-JSON proxy language server.
 See \cref{sec:proposal} for details on the framework and \cref{sec:implementation} for the implementation.
 
 \section{Proposal}\label{sec:proposal}
@@ -266,8 +266,8 @@ See \cref{sec:proposal} for details on the framework and \cref{sec:implementatio
 \begin{figure}[t]
 \centering
 \input{src/pic/embeddings.tikz}
-\label{fig:sql-example}
 \caption{Embedding an SQL query in Java. Raw embedding left and fluent embedding right.}
+\label{fig:sql-example}
 \end{figure}
 
 In this proposal, we tackle the problem of analyzing mixed-language source files.
@@ -302,8 +302,8 @@ contain template variables, e.g.~the fluent embedding in \cref{fig:sql-example} 
 \begin{figure}[t]
 \centering
 \input{src/pic/architecture.tikz}
-\label{fig:architecture}
 \caption{Architecture Overview}
+\label{fig:architecture}
 \end{figure}
 
 We propose a framework which combines two language servers, one for the host language, which we call the host language server~(HLS)
