@@ -342,22 +342,6 @@ option in \cref{sec:implementation}.
 \label{fig:simple-method-chain}
 \end{figure}
 
-\begin{algorithm}
-\caption{$\texttt{translate}(n, s)$}\label{alg:cap}
-\begin{algorithmic}
-\Require $n$ is a node
-\Ensure $s$ is the translation
-\State $s \gets s + \texttt{" "}$
-\If{$n$ is method}
-    \State $s \gets s + \texttt{mapToKeyword}(n)$
-\ElsIf{$n$ is a string literal}
-    \State $s \gets s + \texttt{cleanString}(n)$
-\EndIf
-\For{$c$ in $n.children$}
-    \State \texttt{translate}($c$, $s$)
-\EndFor
-\end{algorithmic}
-\end{algorithm}
 
 % \begin{figure}[t]
 % \centering
@@ -377,6 +361,23 @@ Consider \cref{fig:simple-method-chain}. Here, the fluent embedding from \cref{f
 This representation is language-agnostic.
 It can be used not only for object-oriented languages like Java or C++, but is also applicable to functional languages like Haskell 
 [Cite Haskell fluent interface generator paper].
+
+\begin{algorithm}[t]
+\caption{$\texttt{translate}(n, s)$}\label{alg:cap}
+\begin{algorithmic}
+\Require $n$ is a node
+\Ensure $s$ is the translation
+\State $s \gets s + \texttt{" "}$
+\If{$n$ is method}
+    \State $s \gets s + \texttt{mapToKeyword}(n)$
+\ElsIf{$n$ is a string literal}
+    \State $s \gets s + \texttt{cleanString}(n)$
+\EndIf
+\For{$c$ in $n.children$}
+    \State \texttt{translate}($c$, $s$)
+\EndFor
+\end{algorithmic}
+\end{algorithm}
 
 Using this tree-structure we can specify a simple translation procedure, based on translation rules.
 First, every \emph{method} can be translated to a corresponding keyword, e.g.~$\texttt{select} \rightarrow \color{freshPink}\texttt{SELECT}$.
