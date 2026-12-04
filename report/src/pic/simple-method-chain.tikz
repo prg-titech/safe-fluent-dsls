@@ -1,0 +1,37 @@
+\begin{tikzpicture}[
+node distance = 5mm and 10mm,
+V/.style = {rectangle, align=center, rounded corners, font=\ttfamily},
+S/.style = {rectangle, align=center, rounded corners, font=\ttfamily\color{deepGreen}},
+every edge quotes/.style = {auto, font=\footnotesize, sloped}
+]
+
+    \node[text width=4.5cm, anchor=north] (f) {
+    \begin{lstlisting}[language=Java, gobble=4]
+    Query.select("name, age")
+         .from("Students")
+         .where("age >= 18")
+    \end{lstlisting}
+    };
+
+    \begin{scope}[nodes=V]
+        \node[below=1cm of f, node distance = 20mm and 20mm] (query) {Query};
+        \node[below left=of query] (select) {select};
+        \node[below=of query] (from) {from};
+        \node[below right=of query] (where) {where};
+    \end{scope}
+
+    \begin{scope}[nodes=S]
+        \node[below=of select] (cols) {"name, age"};
+        \node[below=of from] (table) {"Students"};
+        \node[below=of where] (cond) {"age >= 18"};
+    \end{scope}
+
+    \draw[->, line width=1mm] (f) -- (query);
+    \draw (query) edge (select);
+    \draw (query) edge (from);
+    \draw (query) edge (where);
+    \draw (select) edge (cols);
+    \draw (from) edge (table);
+    \draw (where) edge (cond);
+
+\end{tikzpicture}

@@ -62,6 +62,8 @@
 %% Custom packages -- START
 \usepackage{cleveref}
 \usepackage{listings}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
 \usepackage{tikz}
 \usetikzlibrary{positioning, quotes}
 
@@ -333,15 +335,56 @@ option in \cref{sec:implementation}.
 
 \subsection{Fluent Interface Translation}
 
+\begin{figure}[t]
+\centering
+\input{src/pic/simple-method-chain.tikz}
+\caption{Transforming a fluent embedding to a method chain tree}
+\label{fig:simple-method-chain}
+\end{figure}
+
+\begin{algorithm}
+\caption{$\texttt{translate}(n, s)$}\label{alg:cap}
+\begin{algorithmic}
+\Require $n$ is a node
+\Ensure $s$ is the translation
+\State $s \gets s + \texttt{" "}$
+\If{$n$ is method}
+    \State $s \gets s + \texttt{mapToKeyword}(n)$
+\ElsIf{$n$ is a string literal}
+    \State $s \gets s + \texttt{cleanString}(n)$
+\EndIf
+\For{$c$ in $n.children$}
+    \State \texttt{translate}($c$, $s$)
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% \begin{figure}[t]
+% \centering
+% \input{src/pic/complex-method-chain.tikz}
+% \caption{Method Chain Tree with Sub-Chains}
+% \label{fig:complex-method-chain}
+% \end{figure}
+
 The analysis of fluent embeddings requires mostly the same steps as the analysis of raw embeddings: scanning the file for 
 embedded code fragments, delegating the analysis to the ELS and projecting the results onto the source.
 The difference is that, recovering the original embedded code from the fragment is non-trivial.
 What we need is a bidirectional translation, transforming fluent embeddings into original embedded language syntax.
 
 Our algorithm exploits the tree-structure of fluent interfaces.
-Consider fig. (TODO). Here, the fluent embedding from \cref{fig:sql-example} is expressed as an abstract syntax tree with depth
+Consider \cref{fig:simple-method-chain}. Here, the fluent embedding from \cref{fig:sql-example} is expressed as an abstract syntax tree with depth
 2. The root represents the entire method chain, the nodes at depth 1 represent the methods and the leaves represent the parameters.
-Subchains are also possible, as seen in fig. (TODO), where parameters themselves are allowed to be method chains.
+This representation is language-agnostic.
+It can be used not only for object-oriented languages like Java or C++, but is also applicable to functional languages like Haskell 
+[Cite Haskell fluent interface generator paper].
+
+Using this tree-structure we can specify a simple translation procedure, based on translation rules.
+First, every \emph{method} can be translated to a corresponding keyword, e.g.~$\texttt{select} \rightarrow \color{freshPink}\texttt{SELECT}$.
+Second, every \emph{string parameter} is stripped of quotes \texttt{"} and escape sequences resolved.
+We apply these two rules recursively, traversing the tree in pre-order.
+
+
+
 
 \section{Implementation}\label{sec:implementation}
 

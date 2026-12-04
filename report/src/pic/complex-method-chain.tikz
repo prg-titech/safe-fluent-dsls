@@ -1,0 +1,43 @@
+\begin{tikzpicture}[
+node distance = 5mm and 10mm,
+V/.style = {rectangle, align=center, rounded corners, font=\ttfamily},
+S/.style = {rectangle, align=center, rounded corners, font=\ttfamily\color{deepGreen}},
+I/.style = {rectangle, align=center, rounded corners, font=\ttfamily\color{blue}},
+every edge quotes/.style = {auto, font=\footnotesize, sloped}
+]
+
+    \begin{scope}[nodes=V]
+        \node (query) {Query};
+        \node[below left=of query] (select) {select};
+        \node[below=of query] (from) {from};
+        \node[below right=of query] (where) {where};
+        \node[below=of where] (Where) {Where};
+        \node[below left=of Where] (var) {var};
+        \node[below=of Where] (ge) {ge};
+        \node[below right=of Where] (int) {int};
+    \end{scope}
+
+    \begin{scope}[nodes=S]
+        \node[below=of select] (cols) {"name, age"};
+        \node[below=of from] (table) {"Students"};
+        \node[below=of var] (age) {"age"};
+    \end{scope}
+
+    \begin{scope}[nodes=I]
+        \node[below=of int] (18) {18};
+    \end{scope}
+
+    \draw (query) edge (select);
+    \draw (query) edge (from);
+    \draw (query) edge (where);
+    \draw (select) edge (cols);
+    \draw (from) edge (table);
+    \draw (where) edge (Where);
+    \draw (Where) edge (var);
+    \draw (Where) edge (ge);
+    \draw (Where) edge (int);
+    \draw (var) edge (age);
+    \draw (int) edge (18);
+
+
+\end{tikzpicture}
