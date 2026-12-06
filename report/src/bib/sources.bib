@@ -1,0 +1,100 @@
+@inproceedings{EriLex,
+  author    = {Xu, Hao},
+  editor    = {Vitek, Jan},
+  title     = {EriLex: An Embedded Domain Specific Language Generator},
+  booktitle = {Objects, Models, Components, Patterns},
+  year      = {2010},
+  publisher = {Springer Berlin Heidelberg},
+  address   = {Berlin, Heidelberg},
+  pages     = {192--212},
+  abstract  = {EriLex is a software tool for generating support code for embedded domain specific languages (EDSLs). It supports specifying syntax, static semantics, and dynamic semantics of an EDSL, mixing the method chaining style and the functional nesting style in the EDSL embedding, and using native types and values in the EDSL. The EriLex approach to EDSL embedding assumes only basic object-oriented features and generics in the host language and does not require any particular technology in the definition or implementation of host languages and tools. The generated support code allows the EDSLs to reuse not only host language compilers but also host language semantic editors.},
+  isbn      = {978-3-642-13953-6}
+}
+
+@inproceedings{Fling,
+  author    = {Gil, Yossi and Roth, Ori},
+  title     = {{Fling - A Fluent API Generator}},
+  booktitle = {33rd European Conference on Object-Oriented Programming (ECOOP 2019)},
+  pages     = {13:1--13:25},
+  series    = {Leibniz International Proceedings in Informatics (LIPIcs)},
+  isbn      = {978-3-95977-111-5},
+  issn      = {1868-8969},
+  year      = {2019},
+  volume    = {134},
+  editor    = {Donaldson, Alastair F.},
+  publisher = {Schloss Dagstuhl -- Leibniz-Zentrum f{\"u}r Informatik},
+  address   = {Dagstuhl, Germany},
+  url       = {https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECOOP.2019.13},
+  urn       = {urn:nbn:de:0030-drops-108053},
+  doi       = {10.4230/LIPIcs.ECOOP.2019.13},
+  annote    = {Keywords: fluent API, type system, compilation, code generation}
+}
+
+@article{Yamazaki19,
+  author     = {Yamazaki, Tetsuro and Nakamaru, Tomoki and Ichikawa, Kazuhiro and Chiba, Shigeru},
+  title      = {Generating a fluent API with syntax checking from an LR grammar},
+  year       = {2019},
+  issue_date = {October 2019},
+  publisher  = {Association for Computing Machinery},
+  address    = {New York, NY, USA},
+  volume     = {3},
+  number     = {OOPSLA},
+  url        = {https://doi.org/10.1145/3360560},
+  doi        = {10.1145/3360560},
+  abstract   = {This paper proposes a fluent API generator for Scala, Haskell, and C++. It receives a grammar definition and generates a code skeleton of the library in the host programming language. The generated library is accessed through a chain of method calls; this style of API is called a fluent API. The library uses the host-language type checker to detect an invalid chain of method calls. Each method call is regarded as a lexical token in the embedded domain specific language implemented by that library. A sequence of the lexical tokens is checked and, if the sequence is not acceptable by the grammar, a type error is reported during compilation time. A contribution of this paper is to present an algorithm for generating the code-skeleton for a fluent API that reports a type error when a chain of method calls to the library does not match the given LR grammar. Our algorithm works in Scala, Haskell, and C++. To encode LR parsing, it uses the method/function overloading available in those languages. It does not need an advanced type system, or exponential compilation time or memory consumption. This paper also presents our implementation of the proposed generator.},
+  journal    = {Proc. ACM Program. Lang.},
+  month      = oct,
+  articleno  = {134},
+  numpages   = {24},
+  keywords   = {metaprogramming, library generation, fluent API, LR parsing}
+}
+
+@inproceedings{1Yamazaki22,
+  author    = {Yamazaki, Tetsuro and Nakamaru, Tomoki and Chiba, Shigeru},
+  title     = {Yet Another Generating Method of Fluent Interfaces Supporting Flat- and Sub-chaining Styles},
+  year      = {2022},
+  isbn      = {9781450399197},
+  publisher = {Association for Computing Machinery},
+  address   = {New York, NY, USA},
+  url       = {https://doi.org/10.1145/3567512.3567533},
+  doi       = {10.1145/3567512.3567533},
+  abstract  = {Researchers discovered methods to generate fluent interfaces equipped with static checking to verify their calling conventions. This static checking is done by carefully designing classes and method signatures to make type checking to perform a calculation equivalent to syntax checking. In this paper, we propose a method to generate a fluent interface with syntax checking, which accepts both styles of method chaining; flat-chaining style and sub-chaining style. Supporting both styles is worthwhile because it allows programmers to wrap out parts of their method chaining for readability. Our method is based on grammar rewriting so that we could inspect the acceptable grammar. In conclusion, our method succeeds generation when the input grammar is LL(1) and there is no non-terminal symbol that generates either only an empty string or nothing.},
+  booktitle = {Proceedings of the 15th ACM SIGPLAN International Conference on Software Language Engineering},
+  pages     = {249–259},
+  numpages  = {11},
+  keywords  = {LL(1) parsing, fluent interface generation, grammar rewriting},
+  location  = {Auckland, New Zealand},
+  series    = {SLE 2022}
+}
+
+@article{Nakamichi26,
+  author     = {Nakamichi, Kohei and Morihata, Akimasa and Nakamaru, Tomoki},
+  title      = {LR parsing for strings with placeholders},
+  year       = {2026},
+  issue_date = {Apr 2026},
+  publisher  = {Elsevier North-Holland, Inc.},
+  address    = {USA},
+  volume     = {193},
+  number     = {C},
+  issn       = {0020-0190},
+  url        = {https://doi.org/10.1016/j.ipl.2026.106627},
+  doi        = {10.1016/j.ipl.2026.106627},
+  journal    = {Inf. Process. Lett.},
+  month      = jun,
+  numpages   = {4},
+  keywords   = {LR grammar, Placeholder, Modularity}
+}
+
+@article{Nakamaru21,
+  title     = {An Empirical Study and Code-Generation Techniques for Fluent Interfaces},
+  author    = {Nakamaru, Tomoki and Chiba, Shigeru},
+  journal   = {PhD Thesis},
+  year      = {2021},
+  publisher = {The University of Tokyo}
+}
+
+@misc{munther2025semi,
+  title  = {Semi-Automatic LSP Server Generation for Domain-Specific Languages: Empowering Domain-Specific Languages with Language Server Generation},
+  author = {Munther, Didrik},
+  year   = {2025}
+}

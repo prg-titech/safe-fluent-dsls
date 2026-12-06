@@ -246,7 +246,7 @@ Libraries like JDBC, which allows the execution of SQL queries, Fluent APIs to c
 JSON objects or the mixing of Javascript, HTML and CSS come to mind.
 
 Despite common usage, static analysis tools for mixed-language files are lacking.
-Contemporary research, such as FLING\cite{TODO}, is focused on generating fluent APIs which give certain
+Contemporary research, such as Fling\cite{Fling}, is focused on generating fluent APIs which give certain
 static guarantees, such as syntactical correctness of the embedded language.
 The problem with this approach is the lack wide-scale adoption.
 Fluent API generators are only useful when the generated libraries are actually used in production.
@@ -256,14 +256,14 @@ More details in \cref{sec:related-work}.
 This research focuses on providing a language-agnostic framework which would be able to analyze mixed-languages files as they are used in practice.
 We try to make as few assumptions as possible about the exact mechanism used to embed the language, whether it be done via pasting
 embedded language fragments in string literals or using a fluent interface.
-Language-agnosticity is achieved by employing the Language Server Protocol(LSP).
+Language-agnosticity is achieved by employing the Language Server Protocol (LSP).
 Instead of implementing and reimplementing common language features for each language, our framework could be linked to
 any LSP-adhering language server.
 
 In this paper we present a general architecture for this framework, as well as a proof-of-concept Java-JSON proxy language server.
 See \cref{sec:proposal} for details on the framework and \cref{sec:implementation} for the implementation.
 
-\section{Proposal}\label{sec:proposal}
+\section{Background and Prior Work}\label{sec:background}
 
 \begin{figure}[t]
 \centering
@@ -272,17 +272,50 @@ See \cref{sec:proposal} for details on the framework and \cref{sec:implementatio
 \label{fig:sql-example}
 \end{figure}
 
-In this proposal, we tackle the problem of analyzing mixed-language source files.
-We limit ourselves to cases, where one language, the embedded language, appears within source files of another language, the host language.
-The framework we develop is intended to be as language-agnostic as possible.
+It is to this day standard practice to embed languages as raw strings, as can be seen in \cref{fig:sql-example} left.
+Such \emph{raw embeddings} are easy to implement, but have obvious downsides.
+Instead of operating on the abstraction level of the embedded language, it forces developers to use string operations.
+This causes frequent syntax errors and makes dynamic data insertion more difficult.
 
-Embedded code fragments usually take one of two forms, illustrated in \cref{fig:sql-example}:
-\begin{enumerate}
-  \item \emph{Raw embeddings.} These are instances where embedded language fragments are pasted into host-language source files
-  with only minor adjustment. These commonly appear in the form of string literals in the host language.
-  \item \emph{Fluent embeddings.} These describe languages which were transformed to adhere to the host-language's syntax.
-  It is common for embedded language keywords to be translated to host language methods.
-\end{enumerate}
+For these reasons, there has been a push by researchers and developers alike to use fluent interfaces instead.
+In general, a fluent interface uses method chaining to make code more readable, as we can see in \cref{fig:sql-example} right.
+In the case of a fluent DSL, the interface is used to abstract away from the syntax of the embedded language.
+
+Recent research has focused on finding a way to generate such interfaces directly from a grammar specification.
+Tools like Erilex\cite{EriLex} or Fling\cite{Fling} are able to generate a fluent API for any LL$(1)$ grammar.
+More recently, Yamazaki et al.\cite{Yamazaki19} even managed to work with LR$(1)$ grammars, i.e.~the class of deterministic languages.
+These generators offer a language-agnostic way to embed any language in imperative languages like Java, C++ or functional languages like 
+Haskell and Scala\cite{Fling,Yamazaki19}.
+
+The main promise of fluent interface generators is the guarantee of syntactic correctness at compile-time.
+In languages with parametric type polymorphism it is possible to implement fluent interfaces in such a way as to forbid
+incorrect method sequences\cite{1Yamazaki22}.
+While it is theoretically possible to implement such fluent interfaces by hand, it is lengthy and error-prone work.
+Therefore, delegating such work to generator tools is ideal.
+
+However, these tools also face a great many challenges.
+For one, the reliance on the type system of the host language puts a hard limit on the compile-time safety guarantees.
+Consider the method chain \texttt{Query.select({\color{deepGreen}"B@DNAME"}).from({\color{deepGreen}"Students"})}.
+A fluent interface can at most guarantee that the sequence of methods \texttt{select} \texttt{from} is valid, but it 
+cannot detect that \texttt{{\color{deepGreen}"B@DNAME"}} contains the illegal character \texttt{@}, which would cause
+a runtime error.
+In addition, generated fluent APIs can have issues with prolonged compile-times and verbose error messages\cite{Yamazaki19}.
+
+\section{Proposal}\label{sec:proposal}
+
+\begin{figure}[t]
+\centering
+\input{src/pic/architecture.tikz}
+\caption{Architecture Overview}
+\label{fig:architecture}
+\end{figure}
+
+The framework we lay out in the following is intended to address the challenges described in the previous section.
+Specifically, our goals are to offer real-time analysis of embedded languages, whether they appear in the form of raw or fluent embeddings,
+handwritten or generated.
+In general, we consider the intent of this framework to be orthogonal to existing research.
+While the wide-scale adoption of a fluent API generator would make it easier to fully generalize our work here,
+it is still possible to apply our framework to raw embeddings or handwritten fluent interfaces.
 
 First, we will tackle the analysis of raw embeddings.
 Once a particular code fragment is found to contain a raw embedding, pre-existing analysis tools can be applied.
@@ -295,7 +328,7 @@ scan the host language for such occurences.
 The analysis of fluent embeddings is more complicated yet.
 In addition to the framework developed to analyze raw embeddings, we will need a systematic way to
 translate fragments of fluent embeddings back into the syntax of the embedded language.
-To keep the scope of this proposal within reasonable scope, we will assume that fluent embeddings do not
+To keep the scope of this proposal within reason, we will assume that fluent embeddings do not
 contain template variables, e.g.~the fluent embedding in \cref{fig:sql-example} is allowed, while the embedding
 \texttt{Query.select("*").from(tableName)} is not, due to the host language variable \texttt{tableName}.
 
@@ -303,9 +336,9 @@ contain template variables, e.g.~the fluent embedding in \cref{fig:sql-example} 
 
 \begin{figure}[t]
 \centering
-\input{src/pic/architecture.tikz}
-\caption{Architecture Overview}
-\label{fig:architecture}
+\input{src/pic/simple-method-chain.tikz}
+\caption{Transforming a fluent embedding to a method chain tree}
+\label{fig:simple-method-chain}
 \end{figure}
 
 We propose a framework which combines two language servers, one for the host language, which we call the host language server~(HLS)
@@ -335,12 +368,6 @@ option in \cref{sec:implementation}.
 
 \subsection{Fluent Interface Translation}
 
-\begin{figure}[t]
-\centering
-\input{src/pic/simple-method-chain.tikz}
-\caption{Transforming a fluent embedding to a method chain tree}
-\label{fig:simple-method-chain}
-\end{figure}
 
 
 % \begin{figure}[t]
@@ -389,14 +416,11 @@ We apply these two rules recursively, traversing the tree in pre-order.
 
 \section{Implementation}\label{sec:implementation}
 
-\section{Related Work}\label{sec:related-work}
-ToDo
-
 %%
 %% The next two lines define the bibliography style to be used, and
 %% the bibliography file.
 \bibliographystyle{ACM-Reference-Format}
-\bibliography{sample-base}
+\bibliography{src/bib/sources}
 
 %%
 %% If your work has an appendix, this is the place to put it.
