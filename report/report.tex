@@ -242,26 +242,23 @@
 
 \section{Introduction}\label{sec:intro}
 Mixing different programming languages into single source files is common industry practice.
-Libraries like JDBC, which allows the execution of SQL queries, Fluent APIs to construct
-JSON objects or the mixing of Javascript, HTML and CSS come to mind.
+The mixing of Javascript, HTML and CSS or ``SQL Magic'' in Python~\cite{sqlmagic} come to mind.
 
 Despite common usage, static analysis tools for mixed-language files are lacking.
-Contemporary research, such as Fling\cite{Fling}, is focused on generating fluent APIs which give certain
+Contemporary research, such as Fling~\cite{Fling}, is focused on generating fluent APIs which give certain
 static guarantees, such as syntactical correctness of the embedded language.
-The problem with this approach is the lack wide-scale adoption.
-Fluent API generators are only useful when the generated libraries are actually used in production.
-So far, however, rewriting existing libraries or switching dependencies has not been considered worth the cost.
-More details in \cref{sec:related-work}.
+However, such generators face an adoption problem.
+Refactoring existing code bases to use a newly generated fluent API is rarely considered worth the cost.
 
 This research focuses on providing a language-agnostic framework which would be able to analyze mixed-languages files as they are used in practice.
 We try to make as few assumptions as possible about the exact mechanism used to embed the language, whether it be done via pasting
 embedded language fragments in string literals or using a fluent interface.
 Language-agnosticity is achieved by employing the Language Server Protocol (LSP).
-Instead of implementing and reimplementing common language features for each language, our framework could be linked to
-any LSP-adhering language server.
+Our framework could be linked to any LSP-adhering language server, without requiring developers to implement common language features themselves.
 
 In this paper we present a general architecture for this framework, as well as a proof-of-concept Java-JSON proxy language server.
-See \cref{sec:proposal} for details on the framework and \cref{sec:implementation} for the implementation.
+We provide additional background and introduce prior work in \Cref{sec:background}, give details on the framework in \Cref{sec:proposal} and 
+demonstrate our proof-of-concept in \Cref{sec:implementation}.
 
 \section{Background and Prior Work}\label{sec:background}
 
@@ -272,24 +269,28 @@ See \cref{sec:proposal} for details on the framework and \cref{sec:implementatio
 \label{fig:sql-example}
 \end{figure}
 
-It is to this day standard practice to embed languages as raw strings, as can be seen in \cref{fig:sql-example} left.
-Such \emph{raw embeddings} are easy to implement, but have obvious downsides.
-Instead of operating on the abstraction level of the embedded language, it forces developers to use string operations.
+When we talk of code embeddings we differentiate between two kinds, illustrated in \Cref{fig:sql-example}.
+A \emph{raw embedding} is an embedded code fragment quoted literally within a host language string.
+In comparison, a \emph{fluent embedding} transforms the syntax of the embedded language into a form compatible with the host language,
+most commonly achieved using method chaining.
+
+Raw embeddings are very common due to the ease of implementing them.
+However, they force developers to rely purely on string operations instead of operating on the abstraction level of the embedded language.
 This causes frequent syntax errors and makes dynamic data insertion more difficult.
 
 For these reasons, there has been a push by researchers and developers alike to use fluent interfaces instead.
-In general, a fluent interface uses method chaining to make code more readable, as we can see in \cref{fig:sql-example} right.
-In the case of a fluent DSL, the interface is used to abstract away from the syntax of the embedded language.
+Fluent interfaces improve readability and code completion support.
+However, depending on the size and complexity of the language to be embedded, a manual implementation can be quite costly.
 
 Recent research has focused on finding a way to generate such interfaces directly from a grammar specification.
-Tools like Erilex\cite{EriLex} or Fling\cite{Fling} are able to generate a fluent API for any LL$(1)$ grammar.
-More recently, Yamazaki et al.\cite{Yamazaki19} even managed to work with LR$(1)$ grammars, i.e.~the class of deterministic languages.
+Tools like Erilex~\cite{EriLex} or Fling~\cite{Fling} are able to generate a fluent API for any LL$(1)$ grammar.
+More recently, Yamazaki et al.~\cite{Yamazaki19} even managed to work with LR$(1)$ grammars, i.e.~the class of deterministic languages.
 These generators offer a language-agnostic way to embed any language in imperative languages like Java, C++ or functional languages like 
-Haskell and Scala\cite{Fling,Yamazaki19}.
+Haskell and Scala~\cite{Fling,Yamazaki19}.
 
 The main promise of fluent interface generators is the guarantee of syntactic correctness at compile-time.
 In languages with parametric type polymorphism it is possible to implement fluent interfaces in such a way as to forbid
-incorrect method sequences\cite{1Yamazaki22}.
+incorrect method sequences~\cite{1Yamazaki22}.
 While it is theoretically possible to implement such fluent interfaces by hand, it is lengthy and error-prone work.
 Therefore, delegating such work to generator tools is ideal.
 
@@ -299,7 +300,7 @@ Consider the method chain \texttt{Query.select({\color{deepGreen}"B@DNAME"}).fro
 A fluent interface can at most guarantee that the sequence of methods \texttt{select} \texttt{from} is valid, but it 
 cannot detect that \texttt{{\color{deepGreen}"B@DNAME"}} contains the illegal character \texttt{@}, which would cause
 a runtime error.
-In addition, generated fluent APIs can have issues with prolonged compile-times and verbose error messages\cite{Yamazaki19}.
+In addition, generated fluent APIs can have issues with prolonged compile-times and verbose error messages~\cite{Yamazaki19}.
 
 \section{Proposal}\label{sec:proposal}
 
@@ -320,7 +321,7 @@ it is still possible to apply our framework to raw embeddings or handwritten flu
 First, we will tackle the analysis of raw embeddings.
 Once a particular code fragment is found to contain a raw embedding, pre-existing analysis tools can be applied.
 As such, our main challenges will be to find such fragments and map the results of analysis onto the sources.
-Consider the raw embedding depicted in \cref{fig:sql-example}. While we can tell from context, using the invocation of \texttt{Query.of()}, that
+Consider the raw embedding depicted in \Cref{fig:sql-example}. While we can tell from context, using the invocation of \texttt{Query.of()}, that
 the string literal inside is an SQL query, Java-specific analysis tools will only detect a string literal.
 Therefore, our framework needs a way for users to register contexts in which embedded code fragments appear, and a way to
 scan the host language for such occurences.
@@ -329,8 +330,8 @@ The analysis of fluent embeddings is more complicated yet.
 In addition to the framework developed to analyze raw embeddings, we will need a systematic way to
 translate fragments of fluent embeddings back into the syntax of the embedded language.
 To keep the scope of this proposal within reason, we will assume that fluent embeddings do not
-contain template variables, e.g.~the fluent embedding in \cref{fig:sql-example} is allowed, while the embedding
-\texttt{Query.select("*").from(tableName)} is not, due to the host language variable \texttt{tableName}.
+contain template variables, e.g.~the fluent embedding in \Cref{fig:sql-example} is allowed, while the embedding
+\texttt{Query.select({\color{deepGreen}"*"}).from(tableName)} is not, due to the host language variable \texttt{tableName}.
 
 \subsection{Bridging Language Servers}
 
@@ -341,12 +342,12 @@ contain template variables, e.g.~the fluent embedding in \cref{fig:sql-example} 
 \label{fig:simple-method-chain}
 \end{figure}
 
-We propose a framework which combines two language servers, one for the host language, which we call the host language server~(HLS)
+We propose a framework which combines two language servers, one for the host language, which we call the host language server (HLS)
 and the other for the embedded language, which we call the embedded language server~(ELS).
 Users can attach any language server, whether pre-existing or specially implemented.
 
 This framework will be used to create LSP-proxy servers, which schedules messages between the client, e.g.~the editor, IDE, or similar,
-the HLS and the ELS, as illustrated in \cref{fig:architecture}.
+the HLS and the ELS, as illustrated in \Cref{fig:architecture}.
 From the perspective of the client, the proxy server is simply a language server for the host language, whereas from the perspective
 of the HLS and ELS, the proxy acts as a language client.
 The role of the proxy is not to implement language features like diagnostics, symbol resolution or code actions directly, but 
@@ -363,19 +364,10 @@ Lastly, any diagnostics generated by the ESL are mapped onto the source file.
 
 The problem of analyzing mixed-language files is thus reduced to the problem of \emph{detecting} embedded language fragments.
 While this seems intuitively easier, it is of course begging the question. How can we systematically find such fragments?
-In theory, our framework allows the use of any detection algorithm. We will describe a practical and mostly generalizable
-option in \cref{sec:implementation}.
+In theory, our framework allows the use of any detection algorithm. We will describe a practical option, which
+needs minimal configuration, in \Cref{sec:implementation}.
 
 \subsection{Fluent Interface Translation}
-
-
-
-% \begin{figure}[t]
-% \centering
-% \input{src/pic/complex-method-chain.tikz}
-% \caption{Method Chain Tree with Sub-Chains}
-% \label{fig:complex-method-chain}
-% \end{figure}
 
 The analysis of fluent embeddings requires mostly the same steps as the analysis of raw embeddings: scanning the file for 
 embedded code fragments, delegating the analysis to the ELS and projecting the results onto the source.
@@ -383,11 +375,11 @@ The difference is that, recovering the original embedded code from the fragment 
 What we need is a bidirectional translation, transforming fluent embeddings into original embedded language syntax.
 
 Our algorithm exploits the tree-structure of fluent interfaces.
-Consider \cref{fig:simple-method-chain}. Here, the fluent embedding from \cref{fig:sql-example} is expressed as an abstract syntax tree with depth
+Consider \Cref{fig:simple-method-chain}. Here, the fluent embedding above is expressed as an abstract syntax tree with depth
 2. The root represents the entire method chain, the nodes at depth 1 represent the methods and the leaves represent the parameters.
 This representation is language-agnostic.
-It can be used not only for object-oriented languages like Java or C++, but is also applicable to functional languages like Haskell 
-[Cite Haskell fluent interface generator paper].
+This tree representation can be used not only for object-oriented languages like Java or C++, 
+but is also applicable to functional languages like Haskell~\cite{Yamazaki19}.
 
 \begin{algorithm}[t]
 \caption{$\texttt{translate}(n, s)$}\label{alg:cap}
@@ -400,21 +392,30 @@ It can be used not only for object-oriented languages like Java or C++, but is a
 \ElsIf{$n$ is a string literal}
     \State $s \gets s + \texttt{cleanString}(n)$
 \EndIf
-\For{$c$ in $n.children$}
+\For{All children $c$ of $n$}
     \State \texttt{translate}($c$, $s$)
 \EndFor
 \end{algorithmic}
 \end{algorithm}
 
 Using this tree-structure we can specify a simple translation procedure, based on translation rules.
-First, every \emph{method} can be translated to a corresponding keyword, e.g.~$\texttt{select} \rightarrow \color{freshPink}\texttt{SELECT}$.
+First, we map every \emph{method} to a corresponding keyword, e.g.~$\texttt{select} \rightarrow \color{freshPink}\texttt{SELECT}$.
 Second, every \emph{string parameter} is stripped of quotes \texttt{"} and escape sequences resolved.
 We apply these two rules recursively, traversing the tree in pre-order.
+This algorithm is formalized in \Cref{alg:cap}.
 
-
-
+In order for this algorithm to be correct we assume firstly that the embedded language is not layout sensitive, i.e.~adding unnecessary whitespace does not
+change the resulting abstract syntax tree.
+The second, more stringent assumption is that the embedded language and fluent interface adhere to the same grammar, where keywords are replaced with methods.
+While these assumptions might seem too strict to be useful, many fluent interface, especially generated ones, are explicitly constructed
+to adhere to these constraints.
+In case any of these assumptions doesn't hold, it is still possible for developers to provide a fluent interface-specific mapping algorithm. 
 
 \section{Implementation}\label{sec:implementation}
+
+As a proof-of-concept, we have developed a Java-JSON language server proxy.
+It uses two open-source language servers, the Eclipse JDT language server for Java~\cite{TODO} and the VSCode JSON language server~\cite{TODO}.
+In addition, we used Tree-Sitter~\cite{TODO} to create the abstract syntax tree of Java source files.
 
 %%
 %% The next two lines define the bibliography style to be used, and
