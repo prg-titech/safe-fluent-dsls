@@ -184,7 +184,7 @@
 %% article.
 \begin{abstract}
   Mixed-language programming, involving the use of multiple languages within a single source-file, has long been standard industry practice.
-  However, there is not yet an accepted standard to analyze embedded language fragments.
+  However, there are no generally-applicable analysis tools for mixed-language source files.
   We tackle this by introducing a Language Server Protocol (LSP) compatible proxy, which combines the capabilities of multiple language servers
   in one.
   This framework will be language-agnostic, capable of analyzing both host language and embedded language fragments within a single file.
@@ -372,7 +372,7 @@ needs minimal configuration, in \Cref{sec:implementation}.
 The analysis of fluent embeddings requires mostly the same steps as the analysis of raw embeddings: scanning the file for 
 embedded code fragments, delegating the analysis to the ELS and projecting the results onto the source.
 The difference is that, recovering the original embedded code from the fragment is non-trivial.
-What we need is a bidirectional translation, transforming fluent embeddings into original embedded language syntax.
+What we need is a bidirectional translation, transforming fluent embeddings between original embedded language syntax.
 
 Our algorithm exploits the tree-structure of fluent interfaces.
 Consider \Cref{fig:simple-method-chain}. Here, the fluent embedding above is expressed as an abstract syntax tree with depth
