@@ -427,8 +427,8 @@ compatible with any given language server.
 In this prototype we limited ourselves to analyzing raw JSON embeddings.
 The broad steps are as described in \Cref{sec:proposal}: Detection of the embedding, analysis and projection onto the source file.
 
-For a given Java source file we detect JSON embeddings by using the Tree-sitter library~\cite{Treesitter}.
-Tree-sitter is a language-agnostic parsing library which supports hundreds of languages~\cite{ToDo} including Java.
+For a given Java source file we detect JSON embeddings by using the Tree-sitter library~(TODO).
+Tree-sitter is a language-agnostic parsing library which supports hundreds of languages~(TODO) including Java.
 We use it to create the abstract syntax tree of the source file.
 We can then search for embeddings using a Tree-sitter query.
 In our prototype we are simply searching for string literals, but such queries would also be useful to identify specific function calls, or to
@@ -436,10 +436,10 @@ extract fluent embeddings.
 
 Having found the embedding, we need to pass it along to the JSON language server.
 In order to be compatible with LSP, we package the embedding like any other document.
-The contents of the embedding are sent to the JSON language servers using a \texttt{textDocument/didOpen} notification.
-The URI of the document is set to \texttt{file://<source>/<id>.json} where \texttt{<source>} is the filepath of the Java source file
-and \texttt{<id>} is a unique integer identifier.
-When the embedding is edited we sent a corresponding \texttt{textDocument/didClose} notification.
+The contents of the embedding are sent to the JSON language server as an in-memory document.
+The file path of this document is chosen to be \texttt{file://[source]/[id].json}, where \emph{source} is the path of the original document
+and \emph{id} is a unique integer. This path guarantees that no actual file with such a path exists, because it contains \emph{source} as a prefix and
+it is unique, due to the chosen \emph{id}.
 
 Once the JSON language server is finished analyzing, it will send a \texttt{textDocument/publishDiagnostics} notification if necessary.
 Diagnostics are inline error/warning messages.
