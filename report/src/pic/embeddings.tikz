@@ -30,7 +30,7 @@ every edge quotes/.style = {auto, font=\footnotesize, sloped}
     \end{lstlisting}
   };
 
-  \draw [->] (s) edge["Raw Embedding"] (r.north);
-  \draw [->] (s) edge["Fluent Embedding"] (f.north);
+  \draw [->] (s) edge["Raw String"] (r.north);
+  \draw [->] (s) edge["Method Chain"] (f.north);
 
 \end{tikzpicture}

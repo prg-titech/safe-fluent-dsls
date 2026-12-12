@@ -153,7 +153,7 @@
 %% used to denote shared contribution to the research.
 \author{Dennis Prüne}
 % \orcid{0000-0002-1825-0097}
-\email{dennispruene@prg.is.titech.ac.jp}
+\email{dennispruene@prg.comp.isct.ac.jp}
 \affiliation{%
   \institution{Institute of Science Tokyo}
   \city{Tokyo}
@@ -244,20 +244,20 @@
 \maketitle
 
 \section{Introduction}\label{sec:intro}
-Mixing different programming languages into single source files is common industry practice.
-The mixing of Javascript, HTML and CSS or ``SQL Magic'' in Python~\cite{sqlmagic} come to mind.
+Domain-specific Languages (DSLs) are expressed in various ways within a host language.
+This includes raw strings, embeddings via data structures and by means of fluent interfaces.
+Language services, such as syntax highlighting, syntax \& type checking or code completion, for such DSLs are not well supported.
+Implementing these services individually for each combination of DSL and host language is not feasible.
 
-Despite common usage, static analysis tools for mixed-language files are lacking.
-Contemporary research, such as Fling~\cite{Fling}, is focused on generating fluent APIs which give certain
-static guarantees, such as syntactical correctness of the embedded language.
-However, such generators face an adoption problem.
-Refactoring existing code bases to use a newly generated fluent API is rarely considered worth the cost.
+To solve this problem, a method focused on by researchers is the generation of fluent interfaces~\cite{EriLex,Fling,Yamazaki19,1Yamazaki22}.
+The generated interfaces can automatically provide certain language services, such as syntax checking.
+However, the number of provided language services is limited and does not supply a method for analyzing existing, hand-written DSLs.
 
-This research focuses on providing a language-agnostic framework which would be able to analyze mixed-languages files as they are used in practice.
-We try to make as few assumptions as possible about the exact mechanism used to embed the language, whether it be done via pasting
-embedded language fragments in string literals or using a fluent interface.
-Language-agnosticity is achieved by employing the Language Server Protocol (LSP).
-Our framework could be linked to any LSP-adhering language server, without requiring developers to implement common language features themselves.
+To address this gap, we propose creating a language-agnostic framework which would provide language services for
+DSLs by reusing existing language tools.
+Specifically, the framework will integrate language servers adhering to the Language Server Protocol (LSP).
+The main task of the framework is then to identify the boundaries between host language and DSL, so that DSL code fragments can be extracted
+and analyzed by the corresponding language server.
 
 In this paper we present a general architecture for this framework, as well as a proof-of-concept Java-JSON proxy language server.
 We provide additional background and introduce prior work in \Cref{sec:background}, give details on the framework in \Cref{sec:proposal} and 
@@ -268,27 +268,28 @@ demonstrate our proof-of-concept in \Cref{sec:implementation}.
 \begin{figure}[t]
 \centering
 \input{src/pic/embeddings.tikz}
-\caption{Embedding an SQL query in Java. Raw embedding left and fluent embedding right.}
+\caption{Embedding an SQL query in Java. Raw string left and method chain right.}
 \label{fig:sql-example}
 \end{figure}
 
-When we talk of code embeddings we differentiate between two kinds, illustrated in \Cref{fig:sql-example}.
-A \emph{raw embedding} is an embedded code fragment quoted literally within a host language string.
-In comparison, a \emph{fluent embedding} transforms the syntax of the embedded language into a form compatible with the host language,
-most commonly achieved using method chaining.
+When analyzing DSLs in a host language, we differentiate between two ways of expressing the DSL, illustrated in \Cref{fig:sql-example}.
+What we will call a \emph{raw string} is a DSL code fragment quoted literally within a host language string.
+In comparison, a \emph{method chain} transforms the syntax of the DSL into a form compatible with the host language --
+a sequence of method applications.
+An API which allows method chaining style is called a fluent interface.
 
-Raw embeddings are very common due to the ease of implementing them.
-However, they force developers to rely purely on string operations instead of operating on the abstraction level of the embedded language.
+Raw strings are very common as it allows the use of a DSL with minimal implementation overhead.
+However, they force developers to rely purely on string operations instead of operating on the abstraction level of the DSL.
 This causes frequent syntax errors and makes dynamic data insertion more difficult.
 
 For these reasons, there has been a push by researchers and developers alike to use fluent interfaces instead.
 Fluent interfaces improve readability and code completion support.
-However, depending on the size and complexity of the language to be embedded, a manual implementation can be quite costly.
+However, depending on the size and complexity of the DSL, a manual implementation can be quite costly.
 
 Recent research has focused on finding a way to generate such interfaces directly from a grammar specification.
 Tools like Erilex~\cite{EriLex} or Fling~\cite{Fling} are able to generate a fluent API for any LL$(1)$ grammar.
 More recently, Yamazaki et al.~\cite{Yamazaki19} even managed to work with LR$(1)$ grammars, i.e.~the class of deterministic languages.
-These generators offer a language-agnostic way to embed any language in imperative languages like Java, C++ or functional languages like 
+These generators offer a language-agnostic way to embed any DSL in imperative languages like Java, C++ or functional languages like 
 Haskell and Scala~\cite{Fling,Yamazaki19}.
 
 The main promise of fluent interface generators is the guarantee of syntactic correctness at compile-time.
