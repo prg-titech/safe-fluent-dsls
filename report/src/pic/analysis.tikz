@@ -1,0 +1,26 @@
+\begin{tikzpicture}[
+node distance = 10mm and 5mm,
+     V/.style = {rectangle, draw, fill=gray!30, align=center, minimum width=30mm, minimum height=15mm, rounded corners},
+every edge quotes/.style = {auto, font=\footnotesize, sloped}
+]
+
+    \begin{scope}[nodes=V]
+        \node (client) {Client\\\small{Editor/IDE/\dots}};
+        \node[right=2cm of client, fill=blue!30] (proxy) {Proxy Language\\Server};
+    \end{scope}
+
+    \node[right=2cm of proxy, minimum height=2cm, minimum width=2cm] (help) {};
+
+    \begin{scope}[nodes=V]
+        \node[above=of help] (HLS) {Java Language\\Server (HLS)};
+        \node[below=of help] (ELS) {JSON Language\\Server (ELS)};
+    \end{scope}
+    
+     \path (client) edge [->, bend left = 2em]  node [above=5mm, label={[label distance=-2mm]below:\texttt{.java}}] {\pgfuseimage{file}} (proxy)
+          (proxy)   edge [->, bend left = 2em]  node [above left=4mm, label={[label distance=-2mm]below:\texttt{.java}}] {\pgfuseimage{file}} (HLS)
+          (proxy)   edge [->, bend left = 2em]  node [above right=3mm, label={[label distance=-2mm]below:\texttt{.json}}] {\pgfuseimage{files}}  (ELS)
+          (HLS)     edge [->, bend left = 2em, below right] node {Java Diagnostics} (proxy)
+          (ELS)     edge [->, bend left = 2em, below left] node {JSON Diagnostics} (proxy)
+          (proxy) edge [->, bend left = 2em, below]  node [below=3mm] {Java + JSON Diagnostics} (client);
+
+\end{tikzpicture}

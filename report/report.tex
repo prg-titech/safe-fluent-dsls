@@ -136,6 +136,9 @@
   stringstyle=\color{deepGreen},
   showstringspaces=false
 }
+\pgfdeclareimage[width=8mm, height=8mm]{file}{src/pic/ph-file-text-light-256.png}
+\pgfdeclareimage[width=8mm, height=8mm]{files}{src/pic/ph-files-light-256.png}
+
 
 %%
 %% The "title" command has an optional parameter,
@@ -417,12 +420,39 @@ As a proof-of-concept, we have developed a Java-JSON language server proxy.
 It uses two open-source language servers, the Eclipse JDT language server for Java~\cite{TODO} and the VSCode JSON language server~\cite{TODO}.
 In addition, we used Tree-sitter~\cite{TODO} to create the abstract syntax tree of Java source files.
 
+In the following, we cover how we integrated these two language servers into a single proxy and go on to explain how
+this proxy can analyze JSON embeddings.
+
 \subsection{Integrating the Language Servers}
 
 While our prototype is written as a proxy for Java and JSON language servers, we have attempted to keep the core of our implementation
 compatible with any given language server.
+In order to be implementation-agnostic, the LSP uses a capability registration system.
+Both the language client and language server exchange their capabilities at startup, and may even update their capabilities at runtime.
+Our proxy itself also has a given set of capabilities, for example we use delta change notifications to update documents.
+
+In order to ensure compatibility between the HLS, ELS and our proxy we use the following capability unification algorithm.
+At startup, the language client, e.g.~the editor or IDE, sent an initialization request containing its capabilities.
+Some of these capabilities are then edited to be compatible with the proxy. For example, we force UTF-16 encoding for text documents, which is
+compatible with every LSP-adhering language server.
+Afterwards, The edited capabilities are forwarded to the HLS and ELS.
+While both the HLS and ELS will reply with their capabilities, only those of the HLS are forwarded to the client, as the proxy mainly
+acts as a host language server.
+
+The Eclipse JDT language server specifically has an implementation specific, non-LSP defined startup sequence where it builds the
+symbol table of the Java projects in the workspace. To account for this, our proxy has Java specific modules which are not language-agnostic
+and will not be part of the general framework we are proposing.
+We expect that other language servers, especially for general-purpose programming languages, will also nessecitate a compatibility layer
+to account for their implementation details.
 
 \subsection{Analyzing Raw JSON Embeddings}
+
+\begin{figure*}
+\centering
+\input{src/pic/analysis.tikz}
+\caption{Communication Sequence to Analyze JSON in Java}
+\label{fig:analysis-communication}
+\end{figure*}
 
 In this prototype we limited ourselves to analyzing raw JSON embeddings.
 The broad steps are as described in \Cref{sec:proposal}: Detection of the embedding, analysis and projection onto the source file.
