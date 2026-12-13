@@ -126,6 +126,7 @@ mod test {
         let mut log_service = LogLayer::new("client", "server", false).layer(dummy_service.clone());
         assert_eq!(Ok(None), log_service.call(notification.clone()).await);
         let line = full_log.next().unwrap().unwrap();
+        println!("First log message: {line}");
         assert!(line.contains("INFO"));
         assert!(line.contains("Request"));
         assert!(line.contains("client --> server"));
@@ -134,12 +135,14 @@ mod test {
         let request = dummy_request(1);
         let response = log_service.call(request.clone()).await.unwrap().unwrap();
         let request_line = full_log.next().unwrap().unwrap();
+        println!("{request_line}");
         assert!(request_line.contains("INFO"));
         assert!(request_line.contains("Request"));
         assert!(request_line.contains("client --> server"));
         assert!(request_line.contains(serde_json::to_string(&request).unwrap().as_str()));
 
         let response_line = full_log.next().unwrap().unwrap();
+        println!("{response_line}");
         assert!(response_line.contains("INFO"));
         assert!(response_line.contains("Response"));
         assert!(response_line.contains("client <-- server"));

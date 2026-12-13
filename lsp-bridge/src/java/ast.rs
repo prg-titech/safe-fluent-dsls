@@ -81,7 +81,6 @@ mod test {
     #[test]
     fn extract_java_strings() {
         let ast = LanguageId::Java.parse(JAVA_EXAMPLE_A, None).unwrap();
-        println!("{}", ast.root_node().to_sexp());
         let mut cursor = QueryCursor::new();
         let token_ranges: Vec<_> =
             iter_string_literals(&mut cursor, ast.root_node(), JAVA_EXAMPLE_A.as_bytes())

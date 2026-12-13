@@ -31,7 +31,6 @@ impl Service<Request> for DummyService {
     }
 
     fn call(&mut self, req: Request) -> Self::Future {
-        info!("Got request: {}", serde_json::to_string(&req).unwrap());
         if let Some(id) = req.id().cloned() {
             self.encountered_requests
                 .entry(Some(id.clone()))
