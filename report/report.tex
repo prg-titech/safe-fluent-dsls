@@ -143,7 +143,7 @@
 %%
 %% The "title" command has an optional parameter,
 %% allowing the author to define a "short title" to be used in page headers.
-\title{Mixed Language Analysis using Language Server Protocol}
+\title{Towards a Framework for Domain-Specific Language Servers}
 
 %%
 %% The "author" command and its associated commands are used to define
@@ -160,7 +160,7 @@
   \country{Japan}
 }
 \author{Youyou Cong}
-\email{cong@c.titech.ac.jp}
+\email{cong@comp.isct.ac.jp}
 \affiliation{%
   \institution{Institute of Science Tokyo}
   \city{Tokyo}
@@ -246,7 +246,7 @@
 \section{Introduction}\label{sec:intro}
 Domain-specific Languages (DSLs) are expressed in various ways within a host language.
 This includes raw strings, embeddings via data structures and by means of fluent interfaces.
-Language services, such as syntax highlighting, syntax \& type checking or code completion, for such DSLs are not well supported.
+Language services, such as syntax highlighting, syntax and type checking, or code completion, for such DSLs are not well supported.
 Implementing these services individually for each combination of DSL and host language is not feasible.
 
 To solve this problem, a method focused on by researchers is the generation of fluent interfaces~\cite{EriLex,Fling,Yamazaki19,1Yamazaki22}.
@@ -273,8 +273,8 @@ demonstrate our proof-of-concept in \Cref{sec:implementation}.
 \end{figure}
 
 When analyzing DSLs in a host language, we differentiate between two ways of expressing the DSL, illustrated in \Cref{fig:sql-example}.
-What we will call a \emph{raw string} is a DSL code fragment quoted literally within a host language string.
-In comparison, a \emph{method chain} transforms the syntax of the DSL into a form compatible with the host language --
+On the left is what we will call a \emph{raw string}, a DSL code fragment quoted literally within a host language string.
+On the right is a \emph{method chain}, which transforms the syntax of the DSL into a form compatible with the host language --
 a sequence of method applications.
 An API which allows method chaining style is called a fluent interface.
 
@@ -416,10 +416,9 @@ to adhere to these constraints.
 In case any of these assumptions doesn't hold, it is still possible for developers to provide a fluent interface-specific mapping algorithm. 
 
 \section{Implementation}\label{sec:implementation}
-
 As a proof-of-concept, we have developed a Java-JSON language server proxy.
-It uses two open-source language servers, the Eclipse JDT language server for Java~\cite{TODO} and the VSCode JSON language server~\cite{TODO}.
-In addition, we used Tree-sitter~\cite{TODO} to create the abstract syntax tree of Java source files.
+It uses two open-source language servers, the Eclipse JDT language server for Java~\cite{jdtls} and the VSCode JSON language server~\cite{jsonls}.
+In addition, we used Tree-sitter~\cite{max_brunsfeld_2026_25144401} to create the abstract syntax tree of Java source files.
 
 In the following, we cover how we integrated these two language servers into a single proxy and go on to explain how
 this proxy can analyze JSON embeddings.
@@ -428,7 +427,8 @@ this proxy can analyze JSON embeddings.
 
 While our prototype is written as a proxy for Java and JSON language servers, we have attempted to keep the core of our implementation
 compatible with any given language server.
-In order to be implementation-agnostic, the LSP uses a capability registration system.
+Almost all language services offered by an LSP-adhering language server are optional.
+To manage the vast range of implementations, LSP uses a capability registration system.
 Both the language client and language server exchange their capabilities at startup, and may even update their capabilities at runtime.
 Our proxy itself also has a given set of capabilities, for example we use delta change notifications to update documents.
 
@@ -475,6 +475,29 @@ it is unique, due to the chosen \emph{id}.
 Once the JSON language server is finished analyzing, it will send a \texttt{textDocument/publishDiagnostics} notification if necessary.
 Diagnostics are inline error/warning messages.
 We map these diagnostics onto the original source file by translating the range covered by the diagnostic onto the range where the embedding was found.
+
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+In this paper, we have proposed a framework which would provide language services for DSL fragments in a host language.
+By reusing existing LSP-adhering language servers, the task of the framework is reduced to identifying the boundary between
+DSL and host language.
+
+Our Java-JSON proxy prototype is successfully able to integrate a Java and a JSON language server respectfully,
+extract raw JSON strings from Java files and analyze them.
+This shows that many of the technical hurdles involving the integration of two heterogenous language server implementations
+can be overcome.
+In particular, we are confident that our prototype can be generalized to work with any LSP implementation.
+
+Our immediate goals following this paper are to build out the prototype further,
+so that the proxy is able to not only extract raw JSON strings from Java files, but fluent interfaces as well.
+We also seek to increase the number of supported language services for JSON fragments.
+Syntax highlighting and code completion in particular seem like good targets to focus on next.
+
+In the proposal, we have left many problems, like the identification of DSL boundaries or 
+the translation of fluent interfaces, intentionally open-ended.
+We are extremely interested in methods which could be used to tackle these problems in a general manner.
+For example, existing fluent interface generators could be extended to generate code which solve these problems.
+
 
 
 %%
