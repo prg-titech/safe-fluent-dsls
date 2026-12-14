@@ -482,22 +482,19 @@ In this paper, we have proposed a framework which would provide language service
 By reusing existing LSP-adhering language servers, the task of the framework is reduced to identifying the boundary between
 DSL and host language.
 
-Our Java-JSON proxy prototype is successfully able to integrate a Java and a JSON language server respectfully,
+We have successfully implemented a Java-JSON proxy prototype which is able to integrate a Java and a JSON language server respectfully,
 extract raw JSON strings from Java files and analyze them.
-This shows that many of the technical hurdles involving the integration of two heterogenous language server implementations
-can be overcome.
-In particular, we are confident that our prototype can be generalized to work with any LSP implementation.
+This seems promising regarding our ultimate goal of creating a framework which can work with any LSP implementation.
 
 Our immediate goals following this paper are to build out the prototype further,
 so that the proxy is able to not only extract raw JSON strings from Java files, but fluent interfaces as well.
 We also seek to increase the number of supported language services for JSON fragments.
 Syntax highlighting and code completion in particular seem like good targets to focus on next.
 
-In the proposal, we have left many problems, like the identification of DSL boundaries or 
-the translation of fluent interfaces, intentionally open-ended.
-We are extremely interested in methods which could be used to tackle these problems in a general manner.
+In the proposal, the two problems of the identification of DSL boundaries and 
+the translation of fluent interfaces, remain open.
+While we have sketched some solutions we are extremely interested in approaches which could be used to tackle these problems in a general manner.
 For example, existing fluent interface generators could be extended to generate code which solve these problems.
-
 
 
 %%
