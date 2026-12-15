@@ -186,13 +186,13 @@
 %% The abstract is a short summary of the work to be presented in the
 %% article.
 \begin{abstract}
-  Mixed-language programming, involving the use of multiple languages within a single source-file, has long been standard industry practice.
-  However, there are no generally-applicable analysis tools for mixed-language source files.
-  We tackle this by introducing a Language Server Protocol (LSP) compatible proxy, which combines the capabilities of multiple language servers
+  Language mixing, involving the use of DSLs within a host language, has long been standard industry practice.
+  However, language services for mixed-language source files are still lacking.
+  We tackle this gap by introducing a Language Server Protocol (LSP) compatible proxy, which combines the capabilities of multiple language servers
   in one.
-  This framework will be language-agnostic, capable of analyzing both host language and embedded language fragments within a single file.
+  This framework will be language-agnostic, capable of providing language services for both the host language and the DSL at the same time.
   As our preliminary research, we combined the Eclipse JDT language server with the official JSON language server, into a single proxy which
-  can analyze Java source files containing JSON string fragments.
+  can analyze Java source files containing raw JSON strings.
 \end{abstract}
 
 %%
@@ -268,7 +268,7 @@ demonstrate our proof-of-concept in \Cref{sec:implementation}.
 \begin{figure}[t]
 \centering
 \input{src/pic/embeddings.tikz}
-\caption{Embedding an SQL query in Java. Raw string left and method chain right.}
+\caption{Expressing an SQL query in Java. Raw string left and method chain right.}
 \label{fig:sql-example}
 \end{figure}
 
@@ -316,25 +316,25 @@ In addition, generated fluent APIs can have issues with prolonged compile-times 
 \end{figure}
 
 The framework we lay out in the following is intended to address the challenges described in the previous section.
-Specifically, our goals are to offer real-time analysis of embedded languages, whether they appear in the form of raw or fluent embeddings,
+Specifically, our goals are to offer real-time analysis of DSL fragments contained in a host language, whether they appear in the form of a raw string or method chain,
 handwritten or generated.
 In general, we consider the intent of this framework to be orthogonal to existing research.
 While the wide-scale adoption of a fluent API generator would make it easier to fully generalize our work here,
-it is still possible to apply our framework to raw embeddings or handwritten fluent interfaces.
+it is still possible to apply our framework to raw strings or handwritten fluent interfaces.
 
-First, we will tackle the analysis of raw embeddings.
-Once a particular code fragment is found to contain a raw embedding, pre-existing analysis tools can be applied.
-As such, our main challenges will be to find such fragments and map the results of analysis onto the sources.
-Consider the raw embedding depicted in \Cref{fig:sql-example}. While we can tell from context, using the invocation of \texttt{Query.of()}, that
+First, we will tackle the analysis of raw strings.
+Once a particular code fragment is found to contain a raw string containing DSL code, pre-existing analysis tools can be applied.
+As such, our main challenges will be to find such fragments and map the results of analysis onto the source.
+Consider the raw string depicted in \Cref{fig:sql-example}. While we can tell from context, using the invocation of \texttt{Query.of()}, that
 the string literal inside is an SQL query, Java-specific analysis tools will only detect a string literal.
-Therefore, our framework needs a way for users to register contexts in which embedded code fragments appear, and a way to
+Therefore, our framework needs a way for users to register contexts in which DSL code fragments appear, and a way to
 scan the host language for such occurences.
 
-The analysis of fluent embeddings is more complicated yet.
-In addition to the framework developed to analyze raw embeddings, we will need a systematic way to
-translate fragments of fluent embeddings back into the syntax of the embedded language.
-To keep the scope of this proposal within reason, we will assume that fluent embeddings do not
-contain template variables, e.g.~the fluent embedding in \Cref{fig:sql-example} is allowed, while the embedding
+The analysis of fluent interfaces is more complicated yet.
+In addition to the framework developed to analyze raw strings, we will need a systematic way to
+translate method chains back into DSL syntax.
+To keep the scope of this proposal within reason, we will assume that method chains do not
+contain template variables, e.g.~the method chain in \Cref{fig:sql-example} is allowed, while the method chain
 \texttt{Query.select({\color{deepGreen}"*"}).from(tableName)} is not, due to the host language variable \texttt{tableName}.
 
 \subsection{Bridging Language Servers}
@@ -342,48 +342,48 @@ contain template variables, e.g.~the fluent embedding in \Cref{fig:sql-example} 
 \begin{figure}[t]
 \centering
 \input{src/pic/simple-method-chain.tikz}
-\caption{Transforming a fluent embedding to a method chain tree}
+\caption{Transforming a method chain to a method chain tree}
 \label{fig:simple-method-chain}
 \end{figure}
 
 We propose a framework which combines two language servers, one for the host language, which we call the host language server (HLS)
-and the other for the embedded language, which we call the embedded language server~(ELS).
+and the other for the DSL, which we call the embedded language server~(ELS).
 Users can attach any language server, whether pre-existing or specially implemented.
 
 This framework will be used to create LSP-proxy servers, which schedules messages between the client, e.g.~the editor, IDE, or similar,
 the HLS and the ELS, as illustrated in \Cref{fig:architecture}.
 From the perspective of the client, the proxy server is simply a language server for the host language, whereas from the perspective
 of the HLS and ELS, the proxy acts as a language client.
-The role of the proxy is not to implement language features like diagnostics, symbol resolution or code actions directly, but 
+The role of the proxy is not to implement language services like diagnostics, symbol resolution or code actions directly, but 
 to identify occurences of mixed-languages and delegate those to the correct language server.
 
 The core algorithm of the proxy, used whenever a new file is opened, or an existing file updated, is quite simple.
 First, the entire file is given to the HLS.
 This is so that the HLS can report any errors which might be found in the host language and update its symbol table.
-In parallel, the file is scanned for fragments of the embedded language.
+In parallel, the file is scanned for DSL fragments.
 This usually involves building the abstract syntax tree of the file and scanning for particular symbols, e.g.~functions
 with a given qualified name and signature.
-Afterwards, the embedded code fragment is cleaned up and sent to the ELS.
+Afterwards, the DSL fragment is cleaned up and sent to the ELS.
 Lastly, any diagnostics generated by the ESL are mapped onto the source file.
 
-The problem of analyzing mixed-language files is thus reduced to the problem of \emph{detecting} embedded language fragments.
+The problem of analyzing mixed-language files is thus reduced to the problem of \emph{detecting} the boundary between DSL and host language.
 While this seems intuitively easier, it is of course begging the question. How can we systematically find such fragments?
 In theory, our framework allows the use of any detection algorithm. We will describe a practical option, which
 needs minimal configuration, in \Cref{sec:implementation}.
 
 \subsection{Fluent Interface Translation}
 
-The analysis of fluent embeddings requires mostly the same steps as the analysis of raw embeddings: scanning the file for 
-embedded code fragments, delegating the analysis to the ELS and projecting the results onto the source.
-The difference is that, recovering the original embedded code from the fragment is non-trivial.
-What we need is a bidirectional translation, transforming fluent embeddings between original embedded language syntax.
+The analysis of fluent interfaces requires mostly the same steps as the analysis of raw strings: scanning the file for 
+DSL code fragments, delegating the analysis to the ELS and projecting the results onto the source.
+The difference is that, recovering the original DSL code from the fragment is non-trivial.
+What we need is a bidirectional translation, transforming between method chains and DSL syntax.
 
-Our algorithm exploits the tree-structure of fluent interfaces.
-Consider \Cref{fig:simple-method-chain}. Here, the fluent embedding above is expressed as an abstract syntax tree with depth
+Our algorithm exploits the tree-structure of method chains.
+Consider \Cref{fig:simple-method-chain}. The method chain above is expressed as an abstract syntax tree with depth
 2. The root represents the entire method chain, the nodes at depth 1 represent the methods and the leaves represent the parameters.
-This representation is language-agnostic.
 This tree representation can be used not only for object-oriented languages like Java or C++, 
 but is also applicable to functional languages like Haskell~\cite{Yamazaki19}.
+This makes it ideal as a language-agnostic, intermediate representation.
 
 \begin{algorithm}[t]
 \caption{$\texttt{translate}(n, s)$}\label{alg:cap}
@@ -408,12 +408,12 @@ Second, every \emph{string parameter} is stripped of quotes \texttt{"} and escap
 We apply these two rules recursively, traversing the tree in pre-order.
 This algorithm is formalized in \Cref{alg:cap}.
 
-In order for this algorithm to be correct we assume firstly that the embedded language is not layout sensitive, i.e.~adding unnecessary whitespace does not
+In order for this algorithm to be correct we assume firstly that the DSL is not layout sensitive, i.e.~adding unnecessary whitespace does not
 change the resulting abstract syntax tree.
 The second, more stringent assumption is that the embedded language and fluent interface adhere to the same grammar, where keywords are replaced with methods.
-While these assumptions might seem too strict to be useful, many fluent interface, especially generated ones, are explicitly constructed
-to adhere to these constraints.
-In case any of these assumptions doesn't hold, it is still possible for developers to provide a fluent interface-specific mapping algorithm. 
+While these assumptions might seem too strict to be useful, many fluent interfaces, especially generated ones, are explicitly constructed
+to adhere to these constraints~\cite{EriLex}.
+In case any of these assumptions don't hold, it is still possible for developers to provide a fluent interface-specific mapping algorithm. 
 
 \section{Implementation}\label{sec:implementation}
 As a proof-of-concept, we have developed a Java-JSON language server proxy.
@@ -458,7 +458,7 @@ to account for their implementation details.
 \label{fig:analysis-communication}
 \end{figure*}
 
-In this prototype we limited ourselves to analyzing raw JSON embeddings.
+In this prototype we limited ourselves to analyzing raw JSON strings.
 The broad steps are as described in \Cref{sec:proposal}: Detection of the DSL boundary, analysis and projection onto the source file.
 
 The sequence of communication is summarized in \Cref{fig:analysis-communication}.
