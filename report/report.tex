@@ -421,7 +421,7 @@ It uses two open-source language servers, the Eclipse JDT language server for Ja
 In addition, we used Tree-sitter~\cite{max_brunsfeld_2026_25144401} to create the abstract syntax tree of Java source files.
 
 In the following, we cover how we integrated these two language servers into a single proxy and go on to explain how
-this proxy can analyze JSON embeddings.
+this proxy can analyze raw JSON strings.
 
 \subsection{Integrating the Language Servers}
 
@@ -430,51 +430,51 @@ compatible with any given language server.
 Almost all language services offered by an LSP-adhering language server are optional.
 To manage the vast range of implementations, LSP uses a capability registration system.
 Both the language client and language server exchange their capabilities at startup, and may even update their capabilities at runtime.
-Our proxy itself also has a given set of capabilities, for example we use delta change notifications to update documents.
+Our proxy also puts limits on the capabilities, for instance, in terms of position encoding.
 
-In order to ensure compatibility between the HLS, ELS and our proxy we use the following capability unification algorithm.
-At startup, the language client, e.g.~the editor or IDE, sent an initialization request containing its capabilities.
+In order to ensure compatibility between the HLS, ELS and our proxy, we use the following capability deliberation algorithm.
+At startup, the language client, e.g.~the editor or IDE, sents an initialization request containing its capabilities.
 Some of these capabilities are then edited to be compatible with the proxy. For example, we force UTF-16 encoding for text documents, which is
 compatible with every LSP-adhering language server.
 Afterwards, The edited capabilities are forwarded to the HLS and ELS.
-While both the HLS and ELS will reply with their capabilities, only those of the HLS are forwarded to the client, as the proxy mainly
-acts as a host language server.
+Both the HLS and ELS will respond with their own capabilities. The capabilities of the ELS are stored for later use and the capabilities
+of the HLS are forwarded to the client.
+This ensures that our proxy offers a superset of the language services the HLS is capable of.
 
-The Eclipse JDT language server specifically has an implementation specific, non-LSP defined startup sequence where it builds the
-symbol table of the Java projects in the workspace. To account for this, our proxy has Java specific modules which are not language-agnostic
+The Eclipse JDT language server has an implementation-specific, non-LSP defined startup sequence where it builds the
+symbol table of the Java projects in the workspace. 
+During this time, the HLS does not answer incoming requests normally, and instead waits until startup is finished.
+To account for this, our proxy has Java specific modules which are not language-agnostic
 and will not be part of the general framework we are proposing.
 We expect that other language servers, especially for general-purpose programming languages, will also nessecitate a compatibility layer
 to account for their implementation details.
 
-\subsection{Analyzing Raw JSON Embeddings}
+\subsection{Analyzing Raw JSON Strings}
 
 \begin{figure*}
 \centering
 \input{src/pic/analysis.tikz}
-\caption{Communication Sequence to Analyze JSON in Java}
+\caption{Proxy Communication Sequence for Analyzing a Single Java Document}
 \label{fig:analysis-communication}
 \end{figure*}
 
 In this prototype we limited ourselves to analyzing raw JSON embeddings.
-The broad steps are as described in \Cref{sec:proposal}: Detection of the embedding, analysis and projection onto the source file.
+The broad steps are as described in \Cref{sec:proposal}: Detection of the DSL boundary, analysis and projection onto the source file.
 
-For a given Java source file we detect JSON embeddings by using the Tree-sitter library~(TODO).
-Tree-sitter is a language-agnostic parsing library which supports hundreds of languages~(TODO) including Java.
-We use it to create the abstract syntax tree of the source file.
-We can then search for embeddings using a Tree-sitter query.
-In our prototype we are simply searching for string literals, but such queries would also be useful to identify specific function calls, or to
-extract fluent embeddings.
+The sequence of communication is summarized in \Cref{fig:analysis-communication}.
+The sequence begins by the client sending a Java document to the proxy.
+We do this to ensure feature parity between our proxy and the Java language server.
 
-Having found the embedding, we need to pass it along to the JSON language server.
-In order to be compatible with LSP, we package the embedding like any other document.
-The contents of the embedding are sent to the JSON language server as an in-memory document.
-The file path of this document is chosen to be \texttt{file://[source]/[id].json}, where \emph{source} is the path of the original document
-and \emph{id} is a unique integer. This path guarantees that no actual file with such a path exists, because it contains \emph{source} as a prefix and
-it is unique, due to the chosen \emph{id}.
+At the same time, the given document is scanned for raw JSON strings.
+We employ the Tree-sitter library~\cite{max_brunsfeld_2026_25144401}, a language-agnostic library for parsing and querying the contents of 
+various languages, including Java.
+In our use case, we create the abstract syntax tree and scan it for string literals.
+Each of these strings is passed along to the JSON language server.
+In order to be compatible with LSP, we package the raw string like any other document,
+meaning that we create a unique URI for each string.
 
-Once the JSON language server is finished analyzing, it will send a \texttt{textDocument/publishDiagnostics} notification if necessary.
-Diagnostics are inline error/warning messages.
-We map these diagnostics onto the original source file by translating the range covered by the diagnostic onto the range where the embedding was found.
+Once both the Java and JSON language servers are finished analyzing, they send any diagnostics, like error messages or warnings, to the proxy.
+The proxy collects all of these diagnostics, maps the location onto the original source if necessary, and sends all of them to the client, in bulk.
 
 \section{Conclusion and Future Work}\label{sec:conclusion}
 
