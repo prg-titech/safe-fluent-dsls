@@ -21,6 +21,8 @@ pub mod layer;
 pub mod ls_util;
 pub mod service;
 
+pub mod connect;
+
 #[cfg(test)]
 mod test;
 

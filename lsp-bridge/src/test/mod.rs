@@ -5,10 +5,10 @@ use futures::future::{self, Ready};
 use ::log::info;
 use rstest::fixture;
 use serde_json::json;
-use tower::Service;
+use tower::{Layer, Service};
 use tower_lsp_server::jsonrpc::{Id, Request, Response};
 
-use crate::bridge::error::ExitedError;
+use crate::{bridge::error::ExitedError, layer::log::{LogLayer, LogService}};
 
 
 pub mod log;
@@ -16,6 +16,12 @@ pub mod log;
 #[derive(Default, Clone)]
 pub struct DummyService {
     pub encountered_requests: Arc<DashMap<Option<Id>, Vec<Request>>>,
+}
+
+impl DummyService {
+    pub fn with_logger(source: &'static str, target: &'static str, reversed: bool) -> LogService<DummyService> {
+        LogLayer::new(source, target, reversed).layer(Self::default())
+    }
 }
 
 impl Service<Request> for DummyService {
