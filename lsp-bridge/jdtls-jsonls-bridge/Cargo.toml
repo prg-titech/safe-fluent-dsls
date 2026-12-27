@@ -1,0 +1,15 @@
+[package]
+name = "jdtls-jsonls-bridge"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+dashmap.workspace = true
+log.workspace = true
+lsp-bridge = { path = "../../lsp-bridge/"}
+serde.workspace = true
+serde_json.workspace = true
+simplelog.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-lsp-server.workspace = true

@@ -1,8 +1,8 @@
-#![recursion_limit = "256"]
+mod java;
 
 use std::{error::Error, fs::File, sync::Arc};
 
-use crate::{
+use lsp_bridge::{
     bridge::{
         create_bridge,
         java_json::{java_client::JdtlsClient, server::JdtlsJsonServer},
@@ -13,18 +13,6 @@ use log::{LevelFilter, info};
 use simplelog::{ConfigBuilder, WriteLogger};
 use tower::Layer;
 use tower_lsp_server::Server;
-
-pub mod bridge;
-pub mod document;
-pub mod java;
-pub mod layer;
-pub mod ls_util;
-pub mod service;
-
-pub mod connect;
-
-#[cfg(test)]
-mod test;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
