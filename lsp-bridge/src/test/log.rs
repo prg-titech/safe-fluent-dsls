@@ -28,11 +28,13 @@ pub fn configure_logger(ctx: Context) {
     std::fs::create_dir_all(target_path.parent().unwrap()).unwrap();
 
     let logger_config = ConfigBuilder::new().build();
-    WriteLogger::init(
+    match WriteLogger::init(
         LevelFilter::Trace,
         logger_config,
         File::create(target_path).unwrap(),
-    )
-    .unwrap();
+    ) {
+        Ok(()) => (),
+        Err(e) => println!("Failed to set up logger with error: {e:?}")
+    };
     info!("Set up logger!");
 }

@@ -19,7 +19,6 @@ use tower_lsp_server::{
 use crate::{
     bridge::error::ExitedError,
     document::{Document, TextDocument, lang_id::LangId},
-    java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
     layer::server::LsServer,
 };
 
@@ -51,15 +50,6 @@ impl Token {
 pub struct TokenRange(Vec<Token>);
 
 impl TokenRange {
-    pub fn add_java_string(
-        &mut self,
-        raw_string: &str,
-        delta_line: u32,
-        delta_char: u32,
-    ) -> Result<(), UnknownEscapeSequenceError> {
-        decode_java_string_into_tokens(self, raw_string, delta_line, delta_char)
-    }
-
     pub fn convert_position(&self, position: Position) -> Position {
         let converted_line = self.0.first().unwrap().delta_line;
         let mut converted_char = self.0.first().unwrap().delta_char;
