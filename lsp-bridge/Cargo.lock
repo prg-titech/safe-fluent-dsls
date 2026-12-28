@@ -338,6 +338,7 @@ dependencies = [
  "futures",
  "log",
  "lsp-bridge",
+ "regex",
  "serde",
  "serde_json",
  "simplelog",

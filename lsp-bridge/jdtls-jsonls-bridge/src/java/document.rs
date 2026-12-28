@@ -19,10 +19,11 @@ use lsp_bridge::{
         error::ExitedError,
     },
     document::{Document, PositionEncoding, lang_id::LangId, virtual_document::VirtualDocument},
-    java::ast::{iter_string_literals, java_string_to_tokens},
     layer::{client::LanguageClient, server::LsServer},
     ls_util::ls_to_lsp::convert_change_event,
 };
+
+use crate::java::ast::{iter_string_literals, java_string_to_tokens};
 
 use crate::bridge::server::{JAVA_PARSER, JdtlsJsonServer, LanguageId};
 

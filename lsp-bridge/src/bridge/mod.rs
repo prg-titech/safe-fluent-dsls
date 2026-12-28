@@ -1,5 +1,4 @@
 pub mod error;
-pub mod java_json;
 pub mod router;
 
 use dashmap::{DashMap, Entry};

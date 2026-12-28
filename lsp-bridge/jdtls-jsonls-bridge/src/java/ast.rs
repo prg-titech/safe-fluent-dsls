@@ -3,14 +3,10 @@ use std::{
     sync::LazyLock,
 };
 
-use texter::tree_sitter::{
-    Node, Query, QueryCursor, StreamingIterator, TextProvider, Tree,
-};
+use texter::tree_sitter::{Node, Query, QueryCursor, StreamingIterator, TextProvider, Tree};
 
-use crate::{
-    document::virtual_document::{TokenRange},
-    java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
-};
+use crate::java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens};
+use lsp_bridge::document::virtual_document::TokenRange;
 
 static STRING_LITERAL_QUERY: LazyLock<Query> = LazyLock::new(|| {
     Query::new(&tree_sitter_java::LANGUAGE.into(), "(string_literal) @a").unwrap()
@@ -59,7 +55,7 @@ pub fn java_string_to_tokens(
     let mut tokens = TokenRange::default();
     decode_java_string_into_tokens(
         &mut tokens,
-        &text[node.start_byte()+1..node.end_byte()-1],
+        &text[node.start_byte() + 1..node.end_byte() - 1],
         node.start_position().row as u32,
         node.start_position().column as u32 + 1,
     )?;
@@ -68,15 +64,15 @@ pub fn java_string_to_tokens(
 
 #[cfg(test)]
 mod test {
+    use lsp_bridge::document::lang_id::LangId;
     use texter::tree_sitter::{QueryCursor, StreamingIterator};
 
     use crate::{
-        bridge::java_json::server::LanguageId,
-        document::lang_id::LangId,
+        bridge::server::LanguageId,
         java::ast::{iter_string_literals, java_string_to_tokens},
     };
 
-    static JAVA_EXAMPLE_A: &'static str = include_str!("../testbed/A.java");
+    static JAVA_EXAMPLE_A: &'static str = include_str!("../../testbed/A.java");
 
     #[test]
     fn extract_java_strings() {
