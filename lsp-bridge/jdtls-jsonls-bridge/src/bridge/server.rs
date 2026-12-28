@@ -29,8 +29,8 @@ use tower_lsp_server::ls_types::{
 };
 use tower_lsp_server::{LanguageServer, Loopback, Server, jsonrpc};
 
-use lsp_bridge::bridge::error::ExitedError;
 use lsp_bridge::bridge::router::{DefaultingRouter, Router};
+use lsp_bridge::connect::error::ExitedError;
 use lsp_bridge::document::PositionEncoding;
 use lsp_bridge::document::lang_id::LangId;
 use lsp_bridge::layer::layerable::Layerable;

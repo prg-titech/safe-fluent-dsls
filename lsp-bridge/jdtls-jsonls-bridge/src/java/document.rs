@@ -15,9 +15,7 @@ use tower_lsp_server::{
 };
 
 use lsp_bridge::{
-    bridge::{
-        error::ExitedError,
-    },
+    connect::error::ExitedError,
     document::{Document, PositionEncoding, lang_id::LangId, virtual_document::VirtualDocument},
     layer::{client::LanguageClient, server::LsServer},
     ls_util::ls_to_lsp::convert_change_event,

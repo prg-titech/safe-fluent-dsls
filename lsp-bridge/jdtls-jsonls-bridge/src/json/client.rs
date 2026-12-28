@@ -11,10 +11,8 @@ use tower_lsp_server::{
 };
 
 use lsp_bridge::{
-    bridge::{
-        error::ExitedError,
-        router::{DefaultingRouter, Router},
-    },
+    bridge::router::{DefaultingRouter, Router},
+    connect::error::ExitedError,
     layer::{client::LanguageClient, server::LsServer},
 };
 
@@ -87,9 +85,10 @@ where
     ) {
         let path: PathBuf = uri.path().as_str().into();
         let parent_uri = path.parent().and_then(|p| Uri::from_file_path(p));
-        let original_document = parent_uri.as_ref().and_then(|u| self.java_documents.get_mut(&u));
-        if let (Some(parent_uri), Some(mut original_document)) = (parent_uri, original_document)
-        {
+        let original_document = parent_uri
+            .as_ref()
+            .and_then(|u| self.java_documents.get_mut(&u));
+        if let (Some(parent_uri), Some(mut original_document)) = (parent_uri, original_document) {
             let diagnostics: Vec<_> = diags
                 .into_iter()
                 .map(|d| {

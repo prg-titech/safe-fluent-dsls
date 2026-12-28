@@ -14,10 +14,8 @@ use tower_lsp_server::{
 };
 
 use lsp_bridge::{
-    bridge::{
-        error::ExitedError,
-        router::{DefaultingRouter, Router},
-    },
+    bridge::router::{DefaultingRouter, Router},
+    connect::error::ExitedError,
     layer::{client::LanguageClient, layerable::Layerable, server::LsServer},
 };
 

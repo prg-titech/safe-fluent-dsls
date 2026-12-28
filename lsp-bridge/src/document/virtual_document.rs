@@ -17,7 +17,7 @@ use tower_lsp_server::{
 };
 
 use crate::{
-    bridge::error::ExitedError,
+    connect::error::ExitedError,
     document::{Document, TextDocument, lang_id::LangId},
     layer::server::LsServer,
 };

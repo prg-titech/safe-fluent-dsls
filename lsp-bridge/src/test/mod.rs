@@ -7,8 +7,10 @@ use serde_json::json;
 use tower::{Layer, Service};
 use tower_lsp_server::jsonrpc::{Id, Request, Response};
 
-use crate::{bridge::error::ExitedError, layer::log::{LogLayer, LogService}};
-
+use crate::{
+    connect::error::ExitedError,
+    layer::log::{LogLayer, LogService},
+};
 
 pub mod log;
 
@@ -18,7 +20,11 @@ pub struct DummyService {
 }
 
 impl DummyService {
-    pub fn with_logger(source: &'static str, target: &'static str, reversed: bool) -> LogService<DummyService> {
+    pub fn with_logger(
+        source: &'static str,
+        target: &'static str,
+        reversed: bool,
+    ) -> LogService<DummyService> {
         LogLayer::new(source, target, reversed).layer(Self::default())
     }
 }
@@ -39,17 +45,13 @@ impl Service<Request> for DummyService {
         if let Some(id) = req.id().cloned() {
             self.encountered_requests
                 .entry(Some(id.clone()))
-                .and_modify(|u| {
-                    u.push(req.clone())
-                })
+                .and_modify(|u| u.push(req.clone()))
                 .or_insert(vec![req]);
             future::ready(Ok(Some(Response::from_ok(id.clone(), json!({"id": id})))))
         } else {
             self.encountered_requests
                 .entry(None)
-                .and_modify(|u| {
-                    u.push(req.clone())
-                })
+                .and_modify(|u| u.push(req.clone()))
                 .or_insert(vec![req]);
             future::ready(Ok(None))
         }
