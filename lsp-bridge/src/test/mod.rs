@@ -2,7 +2,6 @@ use std::sync::Arc;
 
 use dashmap::DashMap;
 use futures::future::{self, Ready};
-use ::log::info;
 use rstest::fixture;
 use serde_json::json;
 use tower::{Layer, Service};

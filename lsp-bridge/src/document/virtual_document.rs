@@ -1,16 +1,14 @@
 use std::{
-    error::Error,
     fmt::Display,
     ops::{Deref, DerefMut},
     path::PathBuf,
     sync::Arc,
 };
 
-use futures::Sink;
 use texter::core::text::Text;
 use tower::Service;
 use tower_lsp_server::{
-    LanguageServer, Loopback,
+    LanguageServer,
     jsonrpc::{self, Request, Response},
     ls_types::{
         Diagnostic, DidCloseTextDocumentParams, DidOpenTextDocumentParams, Position, Range,
@@ -19,9 +17,10 @@ use tower_lsp_server::{
 };
 
 use crate::{
-    bridge::{error::ExitedError, java_json::server::JdtlsJsonServer},
+    bridge::error::ExitedError,
     document::{Document, TextDocument, lang_id::LangId},
     java::string::convert::{UnknownEscapeSequenceError, decode_java_string_into_tokens},
+    layer::server::LsServer,
 };
 
 #[derive(Debug, Clone)]
@@ -174,7 +173,7 @@ pub struct VirtualDocument<L> {
 }
 
 impl<L> VirtualDocument<L> {
-    pub(crate) fn from_document(
+    pub fn from_document(
         document: &Document<L>,
         id: String,
         tokens: TokenRange,
@@ -207,12 +206,12 @@ impl<L> VirtualDocument<L> {
         Range { start, end }
     }
 
-    pub(crate) fn translate_diagnostic(&self, mut diagnostic: Diagnostic) -> Diagnostic {
+    pub fn translate_diagnostic(&self, mut diagnostic: Diagnostic) -> Diagnostic {
         diagnostic.range = self.translate_range(diagnostic.range);
         diagnostic
     }
 
-    pub async fn did_open<S, M>(&self, server: JdtlsJsonServer<S, M>)
+    pub async fn did_open<S>(&self, server: LsServer<S>)
     where
         L: LangId,
         S: Service<Request, Response = Option<Response>> + Send + Sync + Clone + 'static,
@@ -222,13 +221,8 @@ impl<L> VirtualDocument<L> {
             + Into<jsonrpc::Error>
             + Send,
         S::Future: Send + 'static,
-        M: Loopback + Send + Sync + 'static,
-        M::ResponseSink: Send,
-        M::RequestStream: Send,
-        <M::ResponseSink as Sink<Response>>::Error: Error,
     {
         server
-            .jsonls()
             .did_open(DidOpenTextDocumentParams {
                 text_document: TextDocumentItem {
                     uri: self.uri.clone(),
@@ -240,7 +234,7 @@ impl<L> VirtualDocument<L> {
             .await;
     }
 
-    pub async fn did_close<S, M>(&self, server: JdtlsJsonServer<S, M>)
+    pub async fn did_close<S>(&self, server: LsServer<S>)
     where
         L: LangId,
         S: Service<Request, Response = Option<Response>> + Send + Sync + Clone + 'static,
@@ -250,13 +244,8 @@ impl<L> VirtualDocument<L> {
             + Into<jsonrpc::Error>
             + Send,
         S::Future: Send + 'static,
-        M: Loopback + Send + Sync + 'static,
-        M::ResponseSink: Send,
-        M::RequestStream: Send,
-        <M::ResponseSink as Sink<Response>>::Error: Error,
     {
         server
-            .jsonls()
             .did_close(DidCloseTextDocumentParams {
                 text_document: TextDocumentIdentifier {
                     uri: self.uri.clone(),

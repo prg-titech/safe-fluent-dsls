@@ -335,14 +335,17 @@ name = "jdtls-jsonls-bridge"
 version = "0.1.0"
 dependencies = [
  "dashmap",
+ "futures",
  "log",
  "lsp-bridge",
  "serde",
  "serde_json",
  "simplelog",
+ "texter",
  "tokio",
  "tower",
  "tower-lsp-server",
+ "tree-sitter-java",
 ]
 
 [[package]]

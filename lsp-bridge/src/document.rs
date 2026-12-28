@@ -135,9 +135,9 @@ impl<L> TextDocument<L> {
                 new: self.version,
             });
         }
-        for change in updates.content_changes {
+        /*for change in updates.content_changes {
             todo!();
-        }
+        }*/
         self.version = updates.text_document.version;
 
         Ok(())

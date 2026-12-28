@@ -18,9 +18,10 @@ use lsp_bridge::{
         error::ExitedError,
         router::{DefaultingRouter, Router},
     },
-    java::document::JavaDocument,
     layer::{client::LanguageClient, layerable::Layerable, server::LsServer},
 };
+
+use crate::java::document::JavaDocument;
 
 pub struct JdtlsClient<S> {
     client: LsServer<S>,

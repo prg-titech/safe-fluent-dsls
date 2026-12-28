@@ -115,7 +115,7 @@ impl JavaDocument {
             .await;
         self.virtual_documents = self.compute_virtual_documents();
         for v in self.virtual_documents.iter() {
-            v.did_open(server.clone()).await
+            v.did_open(server.jsonls()).await
         }
     }
 
@@ -159,11 +159,11 @@ impl JavaDocument {
                 .unwrap();
         }
         for v in self.virtual_documents.iter() {
-            v.did_close(server.clone()).await;
+            v.did_close(server.jsonls()).await;
         }
         self.virtual_documents = self.compute_virtual_documents();
         for v in self.virtual_documents.iter() {
-            v.did_open(server.clone()).await;
+            v.did_open(server.jsonls()).await;
         }
     }
 
@@ -190,7 +190,7 @@ impl JavaDocument {
             })
             .await;
         for v in self.virtual_documents.iter() {
-            v.did_close(server.clone()).await;
+            v.did_close(server.jsonls()).await;
         }
     }
 

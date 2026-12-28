@@ -1,18 +1,17 @@
-mod java;
+pub mod bridge;
+pub mod java;
+pub mod json;
 
 use std::{error::Error, fs::File, sync::Arc};
 
-use lsp_bridge::{
-    bridge::{
-        create_bridge,
-        java_json::{java_client::JdtlsClient, server::JdtlsJsonServer},
-    },
-    layer::log::LogLayer,
-};
 use log::{LevelFilter, info};
+use lsp_bridge::{bridge::create_bridge, layer::log::LogLayer};
 use simplelog::{ConfigBuilder, WriteLogger};
 use tower::Layer;
 use tower_lsp_server::Server;
+
+use crate::bridge::server::JdtlsJsonServer;
+use crate::java::client::JdtlsClient;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -24,7 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|p| p.to_path_buf())
                 .ok_or(std::io::Error::last_os_error())
         })
-        .and_then(|p| File::create(p.join("lsp-bridge.log")))
+        .and_then(|p| File::create(p.join("jdtls-jsonls-bridge.log")))
         .map_err(|err| Box::new(err) as Box<dyn Error>)
         .and_then(|f| {
             WriteLogger::init(LevelFilter::Trace, logger_config, f).map_err(|e| e.into())

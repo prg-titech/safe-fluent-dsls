@@ -9,10 +9,12 @@ members = [".", "jdtls-jsonls-bridge"]
 
 [workspace.dependencies]
 dashmap = "6.2.1"
+futures = "0.3.34"
 log = "0.4.35"
 serde  = "1.0.230"
 serde_json  = "1.0.157"
 simplelog = "0.12.2"
+texter = "0.3.0"
 tokio = { version   = "1.55.0", features = ["full"] }
 tower = { version = "0.5.3", features = ["full"] }
 tower-lsp-server = "0.23.0"
@@ -22,7 +24,7 @@ tree-sitter-java = "0.23.5"
 assert_cmd = "2.2.2"
 dashmap.workspace = true
 escargot = "1.0.1"
-futures = "0.3.34"
+futures.workspace = true
 futures-core = "0.3.34"
 httparse = "1.10.1"
 log.workspace = true
@@ -32,7 +34,7 @@ rstest = "0.29.1"
 serde.workspace = true
 serde_json.workspace = true
 simplelog.workspace = true
-texter = "0.3.0"
+texter.workspace = true
 tokio.workspace = true
 tokio-util = "0.7.20"
 tower.workspace = true
